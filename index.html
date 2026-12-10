@@ -610,8 +610,13 @@ function checkSubscriptions(forceNotify = false) {
 
 
 let tgToken = '';
+let tgProxy = '';
 let tgStatus = '';
-try { tgToken = localStorage.getItem('lq_tg_token') || ''; } catch (e) {}
+try {
+  tgToken = localStorage.getItem('lq_tg_token') || '';
+  tgProxy = localStorage.getItem('lq_tg_proxy') || '';
+} catch (e) {}
+const tgApiBase = () => (tgProxy.trim().replace(/\/+$/, '') || 'https://api.telegram.org');
 
 function parseTgPrice(txt) {
   const m = txt.match(/(?:السعر|سعر|price)?\s*[:：]?\s*([0-9٠-٩.,]+)\s*(ألف|الف|k)?/i);
@@ -634,10 +639,11 @@ function detectPlatformName(txt) {
 
 async function tgFileUrl(token, fileId, asDataUrl = false) {
   try {
-    const r = await fetch(`https://api.telegram.org/bot${token}/getFile?file_id=${encodeURIComponent(fileId)}`);
+    const base = tgApiBase();
+    const r = await fetch(`${base}/bot${token}/getFile?file_id=${encodeURIComponent(fileId)}`);
     const j = await r.json();
     if (j.ok && j.result && j.result.file_path) {
-      const fileUrl = `https://api.telegram.org/file/bot${token}/${j.result.file_path}`;
+      const fileUrl = `${base}/file/bot${token}/${j.result.file_path}`;
       if (asDataUrl) {
         try {
           const fr = await fetch(fileUrl);
@@ -650,22 +656,23 @@ async function tgFileUrl(token, fileId, asDataUrl = false) {
                 const im = new Image();
                 im.onload = () => {
                   try {
-                    const sc = Math.min(1, 720 / Math.max(im.width || 1, im.height || 1));
+                    const sc = Math.min(1, 640 / Math.max(im.width || 1, im.height || 1));
                     const cv = document.createElement('canvas');
                     cv.width = Math.max(1, Math.round(im.width * sc));
                     cv.height = Math.max(1, Math.round(im.height * sc));
                     cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
-                    res(cv.toDataURL('image/jpeg', 0.75));
+                    res(cv.toDataURL('image/jpeg', 0.68));
                   } catch (er) { res(rawUrl); }
                 };
                 im.onerror = () => res(rawUrl);
                 im.src = rawUrl;
               };
-              rd.onerror = () => res(fileUrl);
+              rd.onerror = () => res('');
               rd.readAsDataURL(blob);
             });
           }
         } catch (e) {}
+        return '';
       }
       return fileUrl;
     }
@@ -686,7 +693,7 @@ async function syncTelegramBot(silent = false) {
     try { pendingTgMedia = JSON.parse(localStorage.getItem('lq_tg_pend') || '[]'); } catch (e) {}
 
     // لا نرسل offset حتى لا يحذف تلغرام الرسائل من السيرفر؛ نتابع الرسائل المقروءة محلياً
-    const res = await fetch(`https://api.telegram.org/bot${token}/getUpdates?limit=100`);
+    const res = await fetch(`${tgApiBase()}/bot${token}/getUpdates?limit=100`);
     const data = await res.json();
     if (!data.ok) {
       tgStatus = '❌ خطأ في التوكن: ' + (data.description || 'تأكد من التوكن');
@@ -1762,15 +1769,21 @@ function adminV() {
         h('pre', { style: 'background:var(--bg);padding:8px 10px;border-radius:10px;font-size:11.5px;margin:0 0 8px;overflow:auto;direction:rtl' }, 'ساعة ذكية الترا\nالسعر: 25000\nالمنصة: فدشي\nوصف المنتج هنا...'),
         (() => {
           const tkInp = h('input', { type: 'password', placeholder: 'أدخل Token البوت من @BotFather', value: tgToken });
+          const pxInp = h('input', { type: 'url', placeholder: 'رابط وسيط التلغرام (Cloudflare Worker - اختياري لتحميل الصور بدون حظر)', value: tgProxy, style: 'margin-top:6px' });
           return h('div', {},
             tkInp,
+            pxInp,
             h('div', { cls: 'row wrap', style: 'margin-top:8px' },
               h('button', {
                 cls: 'btn b', style: 'flex:1',
                 on: {
                   click: async () => {
                     tgToken = tkInp.value.trim();
-                    try { localStorage.setItem('lq_tg_token', tgToken); } catch (e) {}
+                    tgProxy = pxInp.value.trim();
+                    try {
+                      localStorage.setItem('lq_tg_token', tgToken);
+                      localStorage.setItem('lq_tg_proxy', tgProxy);
+                    } catch (e) {}
                     await syncTelegramBot(false);
                   }
                 }
@@ -2425,6 +2438,23 @@ function detailModal(l) {
         )
       ),
       h('div', { cls: 'mu' }, `📍 ${l.city} • ${l.cat}${l.sub ? ' › ' + l.sub : ''} • الكمية: ${l.qty || 1}`),
+      (admin || l.owner === me) && h('label', { cls: 'btn s', style: 'margin-top:8px;cursor:pointer' }, '📷 إضافة / تحديث صور المنتج',
+        h('input', {
+          type: 'file', accept: 'image/*', multiple: true, style: 'display:none',
+          on: {
+            change: async e => {
+              const newMedia = [];
+              await pickMedia(newMedia, e.target.files, () => {});
+              if (!newMedia.length) return;
+              const { id: _lid, ...restL } = l;
+              await st.set('listings', l.id, { ...restL, media: newMedia });
+              modal = { k: 'det', l: { ...l, media: newMedia } };
+              toast('تم تحديث صور المنتج للجميع ✓');
+              render();
+            }
+          }
+        })
+      ),
       l.desc && h('p', { style: 'font-size:13px;line-height:1.7;margin:8px 0' }, l.desc),
       h('div', { cls: 'card' },
         h('b', {}, sp.name || 'البائع'), ' ', m && h('span', { cls: 'bd ok' }, 'تاجر موثوق ✓'),
