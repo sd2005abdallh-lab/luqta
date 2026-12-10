@@ -1289,9 +1289,33 @@ function authModal() {
 
 /* ---------- Media Handling (Fixed: all up to 9 images + 1 video load reliably) ---------- */
 const mu = m => (m && m.u) ? m.u : '';
-const mEl = m => m.v
-  ? h('video', { src: mu(m), controls: true, preload: 'metadata', playsInline: true })
-  : h('img', { src: mu(m) });
+function getYtId(u) {
+  const m = String(u || '').match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+  return m ? m[1] : '';
+}
+function isDirectVideoUrl(u) {
+  return String(u || '').startsWith('data:video/') || /\.(mp4|webm|mov|m4v)(\?|$)/i.test(String(u || ''));
+}
+const mEl = m => {
+  if (!m.v) return h('img', { src: mu(m) });
+  const u = mu(m);
+  const yt = getYtId(u);
+  if (yt) {
+    return h('iframe', {
+      src: 'https://www.youtube.com/embed/' + yt,
+      style: 'width:100%;height:100%;min-height:240px;border:0;border-radius:12px',
+      allow: 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture',
+      allowFullscreen: true
+    });
+  }
+  if (m.external && !isDirectVideoUrl(u)) {
+    return h('div', { style: 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center' },
+      h('div', { style: 'font-size:44px' }, '🎥'),
+      h('a', { href: u, target: '_blank', rel: 'noopener', cls: 'btn', style: 'text-decoration:none' }, '▶️ فتح ومشاهدة الفيديو')
+    );
+  }
+  return h('video', { src: u, controls: true, preload: 'metadata', playsInline: true, style: 'width:100%;max-height:360px;border-radius:12px;background:#000' });
+};
 
 async function compressAvatar(file) {
   try {
@@ -1350,6 +1374,68 @@ async function compressImage(file) {
   }
 }
 
+
+async function compressVideo(file) {
+  if (typeof MediaRecorder === 'undefined') return null;
+  const objUrl = URL.createObjectURL(file);
+  try {
+    return await new Promise(resolve => {
+      const vid = document.createElement('video');
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.preload = 'auto';
+      vid.src = objUrl;
+      let done = false;
+      const finish = res => { if (done) return; done = true; try { URL.revokeObjectURL(objUrl); } catch (e) {} resolve(res); };
+      const timer = setTimeout(() => finish(null), 25000);
+      vid.onerror = () => { clearTimeout(timer); finish(null); };
+      vid.onloadedmetadata = () => {
+        try {
+          const maxDim = 400;
+          const vw = vid.videoWidth || 400, vh = vid.videoHeight || 400;
+          const sc = Math.min(1, maxDim / Math.max(vw, vh));
+          const cw = Math.max(2, Math.round(vw * sc / 2) * 2);
+          const ch = Math.max(2, Math.round(vh * sc / 2) * 2);
+          const c = document.createElement('canvas');
+          c.width = cw; c.height = ch;
+          const ctx = c.getContext('2d');
+          const mime = ['video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+          const stream = c.captureStream ? c.captureStream(18) : null;
+          if (!stream) { clearTimeout(timer); return finish(null); }
+          const rec = mime ? new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 240000 }) : new MediaRecorder(stream, { videoBitsPerSecond: 240000 });
+          const chunks = [];
+          rec.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+          rec.onstop = async () => {
+            clearTimeout(timer);
+            try {
+              const blob = new Blob(chunks, { type: mime || 'video/webm' });
+              const dUrl = await readFileAsDataURL(blob);
+              finish(dUrl);
+            } catch (err) { finish(null); }
+          };
+          const maxSec = Math.min(14, vid.duration || 14);
+          let rafId = 0;
+          const drawLoop = () => {
+            if (done || vid.paused || vid.ended || vid.currentTime >= maxSec) {
+              cancelAnimationFrame(rafId);
+              if (rec.state === 'recording') rec.stop();
+              return;
+            }
+            ctx.drawImage(vid, 0, 0, cw, ch);
+            rafId = requestAnimationFrame(drawLoop);
+          };
+          rec.start(250);
+          vid.play().then(() => drawLoop()).catch(() => { clearTimeout(timer); finish(null); });
+          vid.onended = () => { if (rec.state === 'recording') rec.stop(); };
+        } catch (err) { clearTimeout(timer); finish(null); }
+      };
+    });
+  } catch (e) {
+    try { URL.revokeObjectURL(objUrl); } catch (er) {}
+    return null;
+  }
+}
+
 async function pickMedia(arr, files, cb) {
   const list = Array.from(files || []);
   let added = 0;
@@ -1359,8 +1445,21 @@ async function pickMedia(arr, files, cb) {
     if (!isVid && !isImg) continue;
 
     if (isVid) {
-      toast('الصور فقط مسموحة (تم إلغاء الفيديو)');
-      continue;
+      if (arr.filter(m => m.v).length >= 1) { toast('الحد الأقصى فيديو واحد لكل إعلان'); continue; }
+      if (f.size > 60e6) { toast('حجم الفيديو كبير جداً (الحد 60MB قبل الضغط)'); continue; }
+      let vUrl = null;
+      if (f.size <= 550 * 1024) {
+        try { vUrl = await readFileAsDataURL(f); } catch (e) { vUrl = null; }
+      } else {
+        toast('⏳ جاري ضغط الفيديو ليناسب النشر...');
+        vUrl = await compressVideo(f);
+      }
+      if (vUrl && vUrl.length <= 780000) {
+        arr.push({ u: vUrl, v: true });
+        added++;
+      } else {
+        toast('حجم الفيديو كبير للنشر المباشر؛ اختر فيديو أقصر (أقل من 15 ثانية) أو أضف رابط فيديو');
+      }
     } else {
       if (arr.filter(m => !m.v).length >= 9) { toast('الحد الأقصى 9 صور لكل إعلان'); break; }
       if (f.size > 15e6) { toast('حجم الصورة كبير جداً: ' + f.name); continue; }
@@ -1389,6 +1488,7 @@ async function publish(f) {
   const hasBadImg = pend.some(m => m.flaggedImg);
   const needsModReview = !admin && (hasBadText || hasBadImg);
   const flagReason = hasBadText && hasBadImg ? 'نص وصور مخالفة' : hasBadText ? 'كلمات/محتوى جنسي محظور' : hasBadImg ? 'صور مشبوهة للمراجعة' : '';
+  if (JSON.stringify(pend).length > 880000) return toast('حجم الصور والفيديو معاً كبير جداً؛ قلل الصور أو استخدم رابط فيديو');
   const pays = Object.keys(PAYS).filter(k => f['p_' + k]);
   if (!pays.length) pays.push('cod');
 
@@ -1669,7 +1769,7 @@ function cardNew(l) {
 
   return h('div', { cls: 'pc' },
     h('div', { cls: 'pim', on: { click: () => { modal = { k: 'det', l }; trackView(l); render(); } } },
-      m0 ? (m0.v ? h('video', { src: mu(m0), preload: 'metadata', muted: true, playsInline: true }) : h('img', { src: mu(m0), on: { error: e => { e.target.replaceWith(document.createTextNode(catIcon(l.cat))); } } })) : catIcon(l.cat),
+      m0 ? (m0.v ? (m0.external && !isDirectVideoUrl(mu(m0)) ? '🎥' : h('video', { src: mu(m0), preload: 'metadata', muted: true, playsInline: true })) : h('img', { src: mu(m0), on: { error: e => { e.target.replaceWith(document.createTextNode(catIcon(l.cat))); } } })) : catIcon(l.cat),
       isM ? h('span', { cls: 'pb tr' }, 'تاجر موثوق') : h('span', { cls: 'pb am' }, `ينتهي خلال ${days} يوم`),
       l.discount > 0 && l.price > 0 ? h('span', { cls: 'pb', style: 'top:8px;right:8px;background:var(--dn)' }, `🔥 خصم ${l.discount}%`) : null,
       l.qty ? h('span', { cls: 'pb', style: 'bottom:8px;right:8px;background:rgba(15,27,45,.82)' }, 'الكمية: ' + l.qty) : null,
@@ -1901,14 +2001,34 @@ function addV() {
       })(),
       h('label', {}, 'الوصف'), v.desc,
       h('label', {}, 'طرق الدفع المقبولة'), pk,
-      h('label', {}, '📷 صور المنتج (حتى 9 صور)'),
+      h('label', {}, '📷🎥 صور وفيديو المنتج (حتى 9 صور + فيديو واحد)'),
       h('label', { cls: 'card', style: 'border:2px dashed var(--pr);text-align:center;cursor:pointer;margin:6px 0;background:var(--bg)' },
-        '📎 اضغط هنا لاختيار الصور من جهازك',
+        '📎 اضغط هنا لاختيار الصور أو الفيديو من جهازك',
         h('input', {
-          type: 'file', accept: 'image/*', multiple: true, style: 'display:none',
+          type: 'file', accept: 'image/*,video/*', multiple: true, style: 'display:none',
           on: { change: e => { pickMedia(pend, e.target.files, showPrev); e.target.value = ''; } }
         })
       ),
+      (() => {
+        const vLinkInp = h('input', { placeholder: 'أو الصق رابط فيديو (يوتيوب / تيك توك / MP4) — اختياري', style: 'flex:1;min-width:180px' });
+        return h('div', { cls: 'row wrap', style: 'gap:6px;margin:6px 0' },
+          vLinkInp,
+          h('button', {
+            type: 'button', cls: 'btn s',
+            on: {
+              click: () => {
+                const u = vLinkInp.value.trim();
+                if (!/^https?:\/\//i.test(u)) return toast('اكتب رابط فيديو صحيح يبدأ بـ https://');
+                if (pend.filter(m => m.v).length >= 1) return toast('يوجد فيديو مضاف بالفعل (احذفه أولاً لتبديله)');
+                pend.push({ u, v: true, external: true });
+                vLinkInp.value = '';
+                showPrev();
+                toast('تمت إضافة رابط الفيديو ✓');
+              }
+            }
+          }, '🎥 إضافة رابط فيديو')
+        );
+      })(),
       prev,
       admin && (() => {
         const curPlat = (ed && ed.sourcePlatform) || '';
@@ -2961,7 +3081,7 @@ function detailModal(l) {
     if (!mediaList.length) return;
     mainBox.replaceChildren(mEl(mediaList[idx]));
     thumbsBox.replaceChildren(...mediaList.map((mm, i) => {
-      const el = mm.v ? h('video', { src: mu(mm), muted: true }) : h('img', { src: mu(mm) });
+      const el = mm.v ? (mm.external && !isDirectVideoUrl(mu(mm)) ? h('div', { style: 'width:56px;height:56px;display:inline-flex;align-items:center;justify-content:center;background:#0f1b2d;color:#fff;border-radius:8px;font-size:20px;cursor:pointer;flex-shrink:0' }, '🎥') : h('video', { src: mu(mm), muted: true })) : h('img', { src: mu(mm) });
       if (i === idx) el.className = 'act';
       el.onclick = () => { idx = i; paintGal(); };
       return el;
@@ -3009,9 +3129,9 @@ function detailModal(l) {
       ),
       (admin || l.owner === me) && h('div', { cls: 'row wrap', style: 'margin-top:8px;gap:6px' },
         h('button', { cls: 'btn s', on: { click: () => startEditListing(l) } }, '✏️ تعديل الإعلان'),
-        h('label', { cls: 'btn s', style: 'cursor:pointer' }, '📷 إضافة / تحديث صور المنتج',
+        h('label', { cls: 'btn s', style: 'cursor:pointer' }, '📷🎥 إضافة / تحديث صور أو فيديو المنتج',
         h('input', {
-          type: 'file', accept: 'image/*', multiple: true, style: 'display:none',
+          type: 'file', accept: 'image/*,video/*', multiple: true, style: 'display:none',
           on: {
             change: async e => {
               const newMedia = [];
