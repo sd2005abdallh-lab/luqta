@@ -70,7 +70,7 @@ label{font-size:12px;color:var(--mu);display:block;margin:8px 0 4px;font-weight:
 .bnav button{border:0;background:none;color:var(--mu);font-size:10px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;position:relative}
 .bnav button.on{color:var(--pr)}
 .bnav button span{font-size:18px}
-@media(max-width:640px){.bnav{display:flex}}
+@media(max-width:768px){.bnav{display:flex}}
 
 /* Hero & Filters */
 .hero{margin:12px 0;border-radius:18px;padding:16px;background:linear-gradient(125deg,#0a5c43,#0f1b2d);color:#fff;display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
@@ -364,7 +364,7 @@ const st = {
           D[c] = arr;
           if (c === 'accounts' || c === 'profiles' || c === 'listings') ensureFounderMeta();
           LS.p(c, D[c]);
-          render();
+          if (!modal && !(document.activeElement && ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))) render();
         }, err => { console.warn('Firestore listen error (' + c + '):', err); });
       } catch (e) {}
     }
@@ -425,7 +425,7 @@ if (fbDb) {
         appLogo = s.appLogo || DEFAULT_LOGO;
         try { if (s.appLogo) localStorage.setItem('lq_logo', s.appLogo); else localStorage.removeItem('lq_logo'); } catch (e) {}
       }
-      render();
+      if (!modal && !(document.activeElement && ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))) render();
     }, () => {});
   } catch (e) {}
 }
@@ -961,7 +961,7 @@ function authModal() {
           render();
           return;
         } catch (authErr) {
-          return toast('بريد الإدارة أو كلمة المرور غير صحيحة');
+          return toast('تعذر دخول المنشئ: ' + (authErr && authErr.code ? authErr.code.replace('auth/', '') : 'تحقق من البريد وكلمة المرور'));
         }
       }
       const dVal = digits(val);
@@ -2592,7 +2592,7 @@ function render(keepFocus = 0) {
   const fn = views[tab] || homeV;
 
   const app = $('#app');
-  app.replaceChildren(
+  app.replaceChildren(...[
     fn(),
     h('div', { cls: 'foot' },
       '© 2026 لُقطة – سوق العراق الذكي • ',
@@ -2606,7 +2606,7 @@ function render(keepFocus = 0) {
     modal && modal.k === 'det' && detailModal(modal.l),
     modal && modal.k === 'privacy' && privacyModal(),
     modal && modal.k === 'pwa' && pwaModal()
-  );
+  ].filter(Boolean));
 
   if (keepFocus) {
     const s = $('#gsearch');
