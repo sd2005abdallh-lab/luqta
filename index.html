@@ -351,12 +351,33 @@ function ensureFounderMeta() {
   }
 }
 
+const _notifiedMsgs = new Set();
+const _notifiedFounderAds = new Set();
+const _initCols = {};
+async function notifyUser(title, body) {
+  try { ding(); } catch (e) {}
+  toast(title + (body ? ': ' + body.slice(0, 60) : ''));
+  try {
+    if ('Notification' in window && Notification.permission === 'granted') {
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        const reg = await navigator.serviceWorker.ready;
+        if (reg && reg.showNotification) {
+          reg.showNotification(title, { body: body || '', icon: appLogo || undefined, dir: 'rtl', lang: 'ar' });
+          return;
+        }
+      }
+      new Notification(title, { body: body || '', icon: appLogo || undefined });
+    }
+  } catch (e) {}
+}
+
 const st = {
   sub(c) {
     D[c] = LS.g(c);
     if (fbDb) {
       try {
         fbDb.collection('lq_' + c).onSnapshot(snap => {
+          const prevIds = new Set((D[c] || []).map(x => x.id));
           const arr = [];
           snap.forEach(doc => {
             const d = doc.data();
@@ -365,6 +386,24 @@ const st = {
           D[c] = arr;
           if (c === 'accounts' || c === 'profiles' || c === 'listings') ensureFounderMeta();
           LS.p(c, D[c]);
+          if (_initCols[c]) {
+            if (c === 'messages' && me) {
+              arr.filter(m => !prevIds.has(m.id) && m.to === me && m.from !== me && !_notifiedMsgs.has(m.id)).forEach(m => {
+                _notifiedMsgs.add(m.id);
+                const snd = m.from === 'system' ? 'إشعار النظام' : (prof(m.from).name || 'مستخدم');
+                notifyUser('💬 رد جديد من ' + snd, m.text || m.title || '');
+              });
+            } else if (c === 'listings') {
+              arr.filter(l => !prevIds.has(l.id) && alive(l) && isFounderUser(l.owner) && l.owner !== me && !_notifiedFounderAds.has(l.id)).forEach(l => {
+                _notifiedFounderAds.add(l.id);
+                notifyUser('🛍️ منتج جديد من المنشئ', `${l.title} • ${fmt(effPrice(l))}`);
+              });
+            }
+          } else {
+            _initCols[c] = true;
+            if (c === 'messages') arr.forEach(m => _notifiedMsgs.add(m.id));
+            if (c === 'listings') arr.forEach(l => _notifiedFounderAds.add(l.id));
+          }
           if (!modal && !(document.activeElement && ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))) render();
         }, err => { console.warn('Firestore listen error (' + c + '):', err); });
       } catch (e) {}
@@ -856,49 +895,29 @@ async function syncTelegramBot(silent = false) {
     const batches = [...Object.values(groups), ...singles].sort((a, b) => (a[0].message_id || 0) - (b[0].message_id || 0));
     const founderAcc = D.accounts.find(a => a.isFounder) || { id: me || 'u_founder' };
     let added = 0, updated = 0, removed = 0, imgCount = 0;
+    let pendingTgLines = [];
+    try { pendingTgLines = JSON.parse(localStorage.getItem('lq_tg_lines') || '[]'); } catch (e) {}
 
-    for (const msgs of batches) {
-      const media = [];
-      for (const m of msgs) {
-        if (m.photo && m.photo.length) {
-          const best = m.photo[m.photo.length - 1];
-          const url = await tgFileUrl(token, best.file_id, true);
-          if (url) { media.push({ u: url, v: false }); imgCount++; }
-        } else if (m.document && m.document.mime_type && m.document.mime_type.startsWith('image/')) {
-          const url = await tgFileUrl(token, m.document.file_id, true);
-          if (url) { media.push({ u: url, v: false }); imgCount++; }
-        }
-      }
-
-      const caption = msgs.map(m => m.caption || m.text || '').find(Boolean) || '';
-      if (!caption.trim()) {
-        // أولاً: تُحفظ الصورهات المرسلة بدون نص ليتم ربطها بالمنشور النصي التالي مباشرة
-        if (media.length) pendingTgMedia.push(...media);
-        continue;
-      }
-      // دمج الصور المرسلة قبل النص مع أي صور مرفقة بنفس الرسالة
-      const allMedia = [...pendingTgMedia, ...media];
-      pendingTgMedia = [];
-
-      const lines = caption.split(/\n+/).map(x => x.trim()).filter(Boolean);
+    const flushTgProduct = async () => {
+      if (!pendingTgLines.length) return false;
+      const fullCap = pendingTgLines.join('\n');
+      const lines = fullCap.split(/\n+/).map(x => x.trim()).filter(Boolean);
       const title = (lines[0] || '').slice(0, 90);
-      if (!title) continue;
+      if (!title) { pendingTgLines = []; pendingTgMedia = []; return false; }
 
-      if (/^(نفد|انتهى|حذف|مباع)/.test(title) || caption.includes('نفد') || caption.includes('انتهى')) {
+      if (/^(نفد|انتهى|حذف|مباع)/.test(title) || fullCap.includes('نفد') || fullCap.includes('انتهى')) {
         const targetTitle = title.replace(/^(نفد|انتهى|حذف|مباع)[:：\s]*/,'').trim() || (lines[1] || '');
         if (targetTitle) {
           const toDel = D.listings.filter(l => l.isDropship && l.title.includes(targetTitle));
-          for (const dItem of toDel) {
-            await st.del('listings', dItem.id);
-            removed++;
-          }
+          for (const dItem of toDel) { await st.del('listings', dItem.id); removed++; }
           if (toDel.length) syncLog.unshift(`🗑️ تم حذف "${targetTitle}" بناءً على أمر بوت التلغرام`);
         }
-        continue;
+        pendingTgLines = []; pendingTgMedia = [];
+        return true;
       }
 
       let exactPrice = 0;
-      let platName = detectPlatformName(caption);
+      let platName = detectPlatformName(fullCap);
       const descLines = [];
       for (let i = 1; i < lines.length; i++) {
         const ln = lines[i];
@@ -912,9 +931,13 @@ async function syncTelegramBot(silent = false) {
         }
         descLines.push(ln);
       }
-      if (!exactPrice) exactPrice = parseTgPrice(caption);
-      if (!exactPrice) continue;
-      if (hasBlockedSexualContent(title + ' ' + descLines.join(' '))) continue;
+      if (!exactPrice) exactPrice = parseTgPrice(fullCap);
+      if (!exactPrice) return false;
+
+      const allMedia = pendingTgMedia.slice();
+      pendingTgLines = [];
+      pendingTgMedia = [];
+      if (hasBlockedSexualContent(title + ' ' + descLines.join(' '))) return true;
 
       const existing = D.listings.find(l => l.isDropship && l.title === title && l.sourcePlatform === platName);
       if (existing) {
@@ -937,6 +960,8 @@ async function syncTelegramBot(silent = false) {
           sub: '',
           city: 'بغداد',
           cond: 'جديد',
+          delivScope: 'all',
+          delivCities: [],
           isDropship: true,
           fromTelegram: true,
           sourcePlatform: platName,
@@ -953,11 +978,43 @@ async function syncTelegramBot(silent = false) {
         added++;
         syncLog.unshift(`✈️ تمت إضافة "${title}" من تلغرام (${platName}) بسعر ${fmt(exactPrice)} (${allMedia.length} ملف)`);
       }
+      return true;
+    };
+
+    for (const msgs of batches) {
+      const media = [];
+      for (const m of msgs) {
+        if (m.photo && m.photo.length) {
+          const best = m.photo[m.photo.length - 1];
+          const url = await tgFileUrl(token, best.file_id, true);
+          if (url) { media.push({ u: url, v: false }); imgCount++; }
+        } else if (m.document && m.document.mime_type && m.document.mime_type.startsWith('image/')) {
+          const url = await tgFileUrl(token, m.document.file_id, true);
+          if (url) { media.push({ u: url, v: false }); imgCount++; }
+        }
+      }
+
+      const caption = msgs.map(m => m.caption || m.text || '').find(Boolean) || '';
+      if (media.length && pendingTgLines.length) {
+        await flushTgProduct();
+      }
+      if (media.length) pendingTgMedia.push(...media);
+      if (caption.trim()) {
+        if (pendingTgLines.length && parseTgPrice(pendingTgLines.join('\n')) > 0 && caption.split(/\n+/).filter(Boolean).length >= 2 && parseTgPrice(caption) > 0) {
+          await flushTgProduct();
+        }
+        pendingTgLines.push(caption.trim());
+        if (caption.split(/\n+/).filter(Boolean).length >= 3 && parseTgPrice(caption) > 0) {
+          await flushTgProduct();
+        }
+      }
     }
+    await flushTgProduct();
 
     try {
       localStorage.setItem('lq_tg_seen', JSON.stringify(seenMsgs));
       localStorage.setItem('lq_tg_pend', JSON.stringify(pendingTgMedia));
+      localStorage.setItem('lq_tg_lines', JSON.stringify(pendingTgLines.slice(-10)));
     } catch (e) {}
     tgStatus = `✅ آخِر فحص: ${updates.length} رسالة • ${imgCount} صورة • +${added} منتج جديد • ${updated} محدّث`;
     if (added || updated || removed) {
@@ -1329,6 +1386,8 @@ async function publish(f) {
         cat: f.cat,
         sub: f.sub || '',
         city: f.city,
+        delivScope: f.delivScope || 'local',
+        delivCities: Array.isArray(f.delivCities) ? f.delivCities : [],
         desc: f.desc.trim(),
         pays,
         flaggedModeration: needsModReview,
@@ -1366,6 +1425,8 @@ async function publish(f) {
     cat: f.cat,
     sub: f.sub || '',
     city: f.city,
+    delivScope: f.delivScope || 'local',
+    delivCities: Array.isArray(f.delivCities) ? f.delivCities : [],
     desc: f.desc.trim(),
     pays,
     type: qt.type,
@@ -1607,7 +1668,7 @@ function cardNew(l) {
           l.price > 0 ? (l.discount > 0 ? h('span', {}, fmt(effPrice(l)), ' ', h('span', { style: 'text-decoration:line-through;color:var(--mu);font-size:11.5px;font-weight:400' }, fmt(l.price))) : fmt(l.price)) : 'الراتب حسب الاتفاق'
         ),
         h('div', { cls: 'row sp mu', style: 'margin-bottom:8px' },
-          h('span', { style: 'display:inline-flex;align-items:center;gap:4px' }, sp.avatar && h('img', { src: sp.avatar, style: 'width:16px;height:16px;border-radius:50%;object-fit:cover' }), '📍 ' + l.city + (sp.name ? ' • ' + sp.name.split(' ')[0] : '') + ' • ' + (l.cond || 'جديد') + (l.isDropship && admin ? ' • 📦 ' + l.sourcePlatform : '')),
+          h('span', { style: 'display:inline-flex;align-items:center;gap:4px' }, sp.avatar && h('img', { src: sp.avatar, style: 'width:16px;height:16px;border-radius:50%;object-fit:cover' }), '📍 ' + l.city + (sp.name ? ' • ' + sp.name.split(' ')[0] : '') + ' • ' + (l.cond || 'جديد') + ((l.delivScope === 'all' || l.isDropship) ? ' • 🚚 لكل المحافظات' : l.delivScope === 'specific' && l.delivCities && l.delivCities.length ? ` • 🚚 ${l.delivCities.length} محافظات` : '') + (l.isDropship && admin ? ' • 📦 ' + l.sourcePlatform : '')),
           h('span', {}, (sellerRating(l.owner).count ? `⭐ ${sellerRating(l.owner).avg} • ` : '') + lstat(l).views + ' 👁')
         )
       ),
@@ -1636,7 +1697,7 @@ function homeV() {
     (l.title + ' ' + safeDesc(l) + ' ' + (l.city || '') + ' ' + (prof(l.owner).name || '')).includes(q) &&
     (!cat || l.cat === cat) &&
     (!sub || l.sub === sub) &&
-    (!city || l.city === city) &&
+    (!city || l.delivScope === 'all' || l.isDropship || l.city === city || (l.delivScope === 'specific' && Array.isArray(l.delivCities) && l.delivCities.includes(city))) &&
     (!condF || (l.cond || 'جديد') === condF) &&
     (!minP || effPrice(l) >= +minP) &&
     (!maxP || effPrice(l) <= +maxP) &&
@@ -1654,7 +1715,7 @@ function homeV() {
       ),
       h('div', { cls: 'row wrap' },
         h('button', { cls: 'btn am', on: { click: () => { if (isInstalledApp()) shareApp(); else { modal = { k: 'pwa' }; render(); } } } }, isInstalledApp() ? '📤 مشاركة التطبيق' : '📲 تنزيل التطبيق'),
-        h('button', { cls: 'btn s', on: { click: () => { ding(); toast('🔔 تم اختبار صوت الإشعارات'); } } }, '🔔 تجربة الصوت')
+        h('button', { cls: 'btn s', on: { click: async () => { ding(); if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (e) {} } toast('🔔 تم تفعيل صوت وإشعارات التطبيق ✓'); } } }, '🔔 تفعيل الإشعارات')
       )
     ),
     h('div', { cls: 'pills' },
@@ -1793,7 +1854,26 @@ function addV() {
         h('div', {}, h('label', {}, 'القسم الفرعي'), v.sub)
       ),
       jobNote,
-      h('label', {}, 'المحافظة'), v.city,
+      h('label', {}, 'محافظة البائع'), v.city,
+      (() => {
+        let dScope = (ed && ed.delivScope) || 'local';
+        const dSet = new Set((ed && Array.isArray(ed.delivCities)) ? ed.delivCities : []);
+        const specBox = h('div', { cls: 'ck', style: `margin-top:6px;display:${dScope === 'specific' ? 'flex' : 'none'}` },
+          CITIES.map(c => {
+            const cb = h('input', { type: 'checkbox', checked: dSet.has(c), on: { change: () => { if (cb.checked) dSet.add(c); else dSet.delete(c); } } });
+            return h('label', {}, cb, c);
+          })
+        );
+        v.delivScope = h('select', {
+          on: { change: () => { dScope = v.delivScope.value; specBox.style.display = dScope === 'specific' ? 'flex' : 'none'; } }
+        }, [
+          ['local', '📍 التوصيل داخل محافظتي فقط'],
+          ['all', '🚚 توصيل لجميع محافظات العراق'],
+          ['specific', '🗺️ توصيل لمحافظات محددة']
+        ].map(([k, l]) => h('option', { value: k, selected: dScope === k }, l)));
+        v._getDelivCities = () => Array.from(dSet);
+        return h('div', {}, h('label', {}, 'نطاق التوصيل'), v.delivScope, specBox);
+      })(),
       h('label', {}, 'الوصف'), v.desc,
       h('label', {}, 'طرق الدفع المقبولة'), pk,
       h('label', {}, '📷 صور المنتج (حتى 9 صور)'),
@@ -1809,8 +1889,9 @@ function addV() {
         cls: 'btn', style: 'width:100%;margin-top:14px;padding:12px;font-size:14px',
         on: {
           click: () => {
-            const payload = Object.fromEntries(Object.entries(v).map(([k, e]) => [k, e.type === 'checkbox' ? e.checked : e.value]));
+            const payload = Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith('_')).map(([k, e]) => [k, e.type === 'checkbox' ? e.checked : e.value]));
             payload.cond = condVal;
+            payload.delivCities = v._getDelivCities ? v._getDelivCities() : [];
             publish(payload);
           }
         }
@@ -2861,6 +2942,11 @@ function detailModal(l) {
         )
       ),
       h('div', { cls: 'mu' }, `📍 ${l.city} • ${l.cat}${l.sub ? ' › ' + l.sub : ''} • الكمية: ${l.qty || 1}`),
+      h('div', { cls: 'mu', style: 'color:var(--pr);font-weight:700;margin-top:2px' },
+        (l.delivScope === 'all' || l.isDropship) ? '🚚 التوصيل متاح لجميع محافظات العراق'
+          : (l.delivScope === 'specific' && l.delivCities && l.delivCities.length) ? '🚚 التوصيل متاح إلى: ' + l.delivCities.join('، ')
+          : `📍 التوصيل داخل ${l.city} فقط`
+      ),
       (admin || l.owner === me) && h('div', { cls: 'row wrap', style: 'margin-top:8px;gap:6px' },
         h('button', { cls: 'btn s', on: { click: () => startEditListing(l) } }, '✏️ تعديل الإعلان'),
         h('label', { cls: 'btn s', style: 'cursor:pointer' }, '📷 إضافة / تحديث صور المنتج',
