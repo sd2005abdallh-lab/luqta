@@ -1388,6 +1388,8 @@ async function publish(f) {
         city: f.city,
         delivScope: f.delivScope || 'local',
         delivCities: Array.isArray(f.delivCities) ? f.delivCities : [],
+    ...(admin && f.sourcePlatform ? { sourcePlatform: f.sourcePlatform, isDropship: true } : {}),
+        sourcePlatform: admin ? (f.sourcePlatform || existing.sourcePlatform || '') : (existing.sourcePlatform || ''),
         desc: f.desc.trim(),
         pays,
         flaggedModeration: needsModReview,
@@ -1885,6 +1887,23 @@ function addV() {
         })
       ),
       prev,
+      admin && (() => {
+        const curPlat = (ed && ed.sourcePlatform) || '';
+        const platNames = DROP_PLATFORMS.map(p => p.name);
+        const selP = h('select', {
+          on: { change: () => { if (selP.value !== '__custom') v.sourcePlatform.value = selP.value; } }
+        }, [
+          h('option', { value: '' }, '— بدون منصة دروب شوبنغ —'),
+          ...platNames.map(pn => h('option', { value: pn, selected: curPlat === pn }, pn)),
+          h('option', { value: '__custom', selected: !!(curPlat && !platNames.includes(curPlat)) }, '✍️ اسم منصة أخرى...')
+        ]);
+        v.sourcePlatform = h('input', { placeholder: 'أو اكتب اسم المنصة يدوياً (يظهر للمنشئ فقط)', value: curPlat, style: 'margin-top:6px' });
+        return h('div', { cls: 'card', style: 'background:var(--pr2);border-color:transparent;margin-top:10px' },
+          h('label', { style: 'margin-top:0;color:var(--pr)' }, '📦 اسم المنصة الأصلية (للمنشئ فقط — مخفي عن الجميع)'),
+          selP,
+          v.sourcePlatform
+        );
+      })(),
       h('button', {
         cls: 'btn', style: 'width:100%;margin-top:14px;padding:12px;font-size:14px',
         on: {
@@ -2967,6 +2986,40 @@ function detailModal(l) {
         })
         )
       ),
+      admin && (() => {
+        const curPlat = l.sourcePlatform || '';
+        const platNames = DROP_PLATFORMS.map(p => p.name);
+        const pInp = h('input', { value: curPlat, placeholder: 'اكتب اسم المنصة (مثلاً: فدشي)', style: 'flex:1;min-width:140px;padding:7px 10px;font-size:12px' });
+        const pSel = h('select', {
+          style: 'flex:1;min-width:140px;padding:7px 10px;font-size:12px',
+          on: { change: () => { if (pSel.value !== '__custom') pInp.value = pSel.value; } }
+        }, [
+          h('option', { value: '' }, 'اختر المنصة...'),
+          ...platNames.map(pn => h('option', { value: pn, selected: curPlat === pn }, pn)),
+          h('option', { value: '__custom', selected: !!(curPlat && !platNames.includes(curPlat)) }, '✍️ اسم آخر...')
+        ]);
+        return h('div', { cls: 'card', style: 'background:var(--pr2);border-color:transparent;margin:8px 0;padding:10px' },
+          h('b', { style: 'font-size:12px;color:var(--pr);display:block;margin-bottom:6px' }, '👑 تغيير اسم المنصة (يظهر لك وحدك فقط)'),
+          h('div', { cls: 'row wrap', style: 'gap:6px' },
+            pSel,
+            pInp,
+            h('button', {
+              cls: 'btn', style: 'padding:7px 12px;font-size:12px',
+              on: {
+                click: async () => {
+                  const newPlat = pInp.value.trim();
+                  const { id: _lid, ...restL } = l;
+                  const upd = { ...restL, sourcePlatform: newPlat, isDropship: newPlat ? true : !!l.isDropship };
+                  await st.set('listings', l.id, upd);
+                  modal = { k: 'det', l: { ...l, ...upd } };
+                  toast(newPlat ? `تم تغيير المنصة إلى "${newPlat}" للمنشئ فقط ✓` : 'تم مسح اسم المنصة ✓');
+                  render();
+                }
+              }
+            }, '💾 حفظ المنصة')
+          )
+        );
+      })(),
       safeDesc(l) && h('p', { style: 'font-size:13px;line-height:1.7;margin:8px 0' }, safeDesc(l)),
       (() => {
         const sr = sellerRating(l.owner);
