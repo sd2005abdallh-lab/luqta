@@ -500,6 +500,115 @@ function stripPlatformText(txt) {
   return s.replace(/\n{3,}/g, '\n\n').replace(/ {2,}/g, ' ').trim();
 }
 const safeDesc = l => admin ? (l.desc || '') : stripPlatformText(l.desc || '');
+
+let editId = null;
+function startEditListing(l) {
+  if (!l) return;
+  editId = l.id;
+  pend = (l.media || []).map(x => ({ ...x }));
+  modal = null;
+  tab = 'add';
+  render();
+}
+
+/* ---------- Sexual / Adult Content Moderation ---------- */
+function normArMod(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي');
+}
+
+const SEXUAL_WORD_LIST = [
+  'كس', 'الكس', 'كسي', 'كسها', 'طيز', 'الطيز', 'زب', 'الزب', 'زبي', 'عير', 'العير',
+  'قضيب', 'القضيب', 'مهبل', 'المهبل', 'بظر', 'البظر', 'فرج', 'الفرج',
+  'سكس', 'نيك', 'نيج', 'انيك', 'منيوك', 'شرموط', 'شرموطه', 'قحبه', 'كحبه', 'عاهره', 'دعاره',
+  'اباحي', 'اباحيه', 'بورن', 'سحاق', 'لواط', 'هنتاي',
+  'sex', 'porn', 'porno', 'xxx', 'nsfw', 'dildo', 'vibrator', 'fleshlight',
+  'pussy', 'penis', 'cock', 'dick', 'vagina', 'boobs', 'tits', 'nude', 'naked', 'erotic', 'hentai'
+];
+
+const SEXUAL_PHRASE_COMPACT = [
+  'قضيبصناعي', 'القضيبالصناعي', 'كسصناعي', 'الكسالصناعي', 'مهبلصناعي', 'المهبلالصناعي',
+  'عضوذكريصناعي', 'عضوانثويصناعي', 'دميهجنسيه', 'الدميهالجنسيه', 'العابجنسيه', 'الالعابالجنسيه',
+  'ادواتجنسيه', 'الادواتالجنسيه', 'منشطجنسي', 'مقويجنسي', 'هزازجنسي', 'افلاماباحيه', 'صوراباحيه',
+  'ممارسهالجنس', 'sextoy', 'sextoys', 'sexdoll', 'adulttoy', 'adulttoys', 'fleshlight'
+];
+
+function hasBlockedSexualContent(txt) {
+  if (!txt) return false;
+  const n = normArMod(txt);
+  const tokens = n.replace(/[^a-z0-9\u0621-\u064A]+/g, ' ').trim().split(/\s+/);
+  for (const w of SEXUAL_WORD_LIST) {
+    if (tokens.includes(w)) return true;
+  }
+  const compact = n.replace(/[^a-z0-9\u0621-\u064A]+/g, '');
+  for (const p of SEXUAL_PHRASE_COMPACT) {
+    if (compact.includes(p)) return true;
+  }
+  return false;
+}
+
+const isListingSafe = l => l && !hasBlockedSexualContent((l.title || '') + ' ' + (l.desc || '') + ' ' + (l.sub || ''));
+
+async function scanAndPurgeUnsafeListings(silent = false) {
+  const bad = D.listings.filter(l => !isListingSafe(l));
+  if (!bad.length) {
+    if (!silent) toast('✓ لم يتم العثور على أي إعلانات مخالفة أو جنسية');
+    return 0;
+  }
+  for (const l of bad) {
+    await st.del('listings', l.id);
+  }
+  if (!silent) toast(`🧹 تم حذف ${bad.length} إعلان مخالف تلقائياً ✓`);
+  return bad.length;
+}
+
+async function checkImageSafe(dataUrl, fileName = '') {
+  if (fileName && hasBlockedSexualContent(fileName.replace(/[_.-]/g, ' '))) return false;
+  if (!dataUrl || !dataUrl.startsWith('data:image')) return true;
+  return await new Promise(resolve => {
+    try {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const w = 96, h = 96;
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const data = ctx.getImageData(0, 0, w, h).data;
+          let skinAll = 0, totalAll = w * h;
+          let skinCenter = 0, totalCenter = 0;
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const i = (y * w + x) * 4;
+              const r = data[i], g = data[i + 1], b = data[i + 2];
+              const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+              const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+              const isSkin = r > 95 && g > 40 && b > 20 && (Math.max(r, g, b) - Math.min(r, g, b) > 15) && Math.abs(r - g) > 15 && r > g && r > b && cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173;
+              if (isSkin) skinAll++;
+              if (x >= 20 && x < 76 && y >= 20 && y < 76) {
+                totalCenter++;
+                if (isSkin) skinCenter++;
+              }
+            }
+          }
+          const ratioAll = skinAll / totalAll;
+          const ratioCenter = skinCenter / (totalCenter || 1);
+          if (ratioAll > 0.68 && ratioCenter > 0.72) resolve(false);
+          else resolve(true);
+        } catch (e) { resolve(true); }
+      };
+      img.onerror = () => resolve(true);
+      img.src = dataUrl;
+    } catch (e) { resolve(true); }
+  });
+}
 const prof = id => D.profiles.find(p => p.id === id) || D.accounts.find(a => a.id === id) || {};
 const isFounderUser = id => {
   const a = D.accounts.find(x => x.id === id);
@@ -513,7 +622,7 @@ const isMod = (id = me) => {
   const a = D.accounts.find(x => x.id === id);
   return !!(a && a.isModerator);
 };
-const alive = l => !l.pendingApproval && (l.type === 'merchant' || !l.exp || l.exp > now());
+const alive = l => !l.pendingApproval && isListingSafe(l) && (l.type === 'merchant' || !l.exp || l.exp > now());
 const mine = (id = me) => D.listings.filter(l => l.owner === id && (alive(l) || l.pendingApproval));
 const subPrice = id => D.merchants.some(x => x.id === id && x.until) ? SUB_PRICE : SUB_PRICE / 2;
 const lstat = l => {
@@ -791,6 +900,7 @@ async function syncTelegramBot(silent = false) {
       }
       if (!exactPrice) exactPrice = parseTgPrice(caption);
       if (!exactPrice) continue;
+      if (hasBlockedSexualContent(title + ' ' + descLines.join(' '))) continue;
 
       const existing = D.listings.find(l => l.isDropship && l.title === title && l.sourcePlatform === platName);
       if (existing) {
@@ -997,7 +1107,36 @@ function authModal() {
     h('button', { cls: 'btn', style: 'width:100%;margin-top:14px', on: { click: doLogin } }, '🔓 تسجيل الدخول')
   );
 
+  let rAvatar = '';
+  const avPreview = h('div', { style: 'width:62px;height:62px;border-radius:50%;background:var(--pr2);border:2px solid var(--pr);display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:26px;flex-shrink:0' }, '👤');
+  const avClear = h('button', { cls: 'btn s', type: 'button', style: 'display:none;padding:4px 8px;font-size:11px', on: { click: () => { rAvatar = ''; avPreview.replaceChildren('👤'); avClear.style.display = 'none'; } } }, '✕ إزالة');
   const regBox = () => h('div', {},
+    h('div', { cls: 'row', style: 'gap:12px;margin:6px 0 10px' },
+      avPreview,
+      h('div', { style: 'flex:1' },
+        h('label', { cls: 'btn s', style: 'cursor:pointer;display:inline-flex' }, '📷 صورة الحساب (اختياري)',
+          h('input', {
+            type: 'file', accept: 'image/*', style: 'display:none',
+            on: {
+              change: async e => {
+                const file = e.target.files && e.target.files[0];
+                e.target.value = '';
+                if (!file) return;
+                const av = await compressAvatar(file);
+                if (!av) return toast('تعذر قراءة الصورة');
+                if (!(await checkImageSafe(av, file.name))) return toast('🚫 تم رفض الصورة لعدم مطابقتها سياسة المحتوى الآمن');
+                rAvatar = av;
+                avPreview.replaceChildren(h('img', { src: av, style: 'width:100%;height:100%;object-fit:cover' }));
+                avClear.style.display = 'inline-flex';
+                toast('تم اختيار الصورة الشخصية ✓');
+              }
+            }
+          })
+        ),
+        ' ', avClear,
+        h('div', { cls: 'mu', style: 'margin-top:4px' }, 'يمكنك تخطي هذه الخطوة أو إضافتها لاحقاً من حسابي')
+      )
+    ),
     h('label', {}, 'الاسم الكامل أو اسم المتجر'),
     f.rName = h('input', { placeholder: 'مثال: متجر النور أو أحمد كريم' }),
     h('label', {}, 'رقم الهاتف (واتساب)'),
@@ -1027,8 +1166,9 @@ function authModal() {
             return toast('هذا الرقم مسجل مسبقاً، اختر تسجيل الدخول');
           }
           const id = 'u_' + uid();
-          await st.set('accounts', id, { name, phone, city: cty, pass: pw, created: now() });
-          await st.set('profiles', id, { name, phone, city: cty });
+          if (hasBlockedSexualContent(name)) return toast('🚫 الاسم غير مناسب، يرجى اختيار اسم لائق');
+          await st.set('accounts', id, { name, phone, city: cty, pass: pw, avatar: rAvatar || '', created: now() });
+          await st.set('profiles', id, { name, phone, city: cty, avatar: rAvatar || '' });
           setSession(id, false);
           modal = null;
           coin();
@@ -1059,6 +1199,28 @@ const mu = m => (m && m.u) ? m.u : '';
 const mEl = m => m.v
   ? h('video', { src: mu(m), controls: true, preload: 'metadata', playsInline: true })
   : h('img', { src: mu(m) });
+
+async function compressAvatar(file) {
+  try {
+    const dataUrl = await readFileAsDataURL(file);
+    return await new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 256;
+          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.width * scale));
+          c.height = Math.max(1, Math.round(img.height * scale));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL('image/jpeg', 0.78));
+        } catch (err) { resolve(dataUrl); }
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+  } catch (e) { return null; }
+}
 
 function readFileAsDataURL(file) {
   return new Promise((res, rej) => {
@@ -1110,7 +1272,14 @@ async function pickMedia(arr, files, cb) {
       if (arr.filter(m => !m.v).length >= 9) { toast('الحد الأقصى 9 صور لكل إعلان'); break; }
       if (f.size > 15e6) { toast('حجم الصورة كبير جداً: ' + f.name); continue; }
       const u = await compressImage(f);
-      if (u) { arr.push({ u, v: false }); added++; }
+      if (u) {
+        if (!(await checkImageSafe(u, f.name))) {
+          toast('🚫 تم رفض الصورة لعدم مطابقتها سياسة المحتوى الآمن');
+          continue;
+        }
+        arr.push({ u, v: false });
+        added++;
+      }
       else toast('تعذّر قراءة الصورة: ' + f.name);
     }
   }
@@ -1121,16 +1290,49 @@ async function pickMedia(arr, files, cb) {
 /* ---------- Core Actions ---------- */
 async function publish(f) {
   if (!me) return openAuth('login');
+  const isJob = f.cat === 'وظائف';
+  if (!f.title.trim() || (!isJob && !(+f.price > 0))) return toast('اكتب العنوان والسعر الصحيح');
+  if (hasBlockedSexualContent(f.title + ' ' + f.desc + ' ' + (f.sub || ''))) {
+    return toast('🚫 يُمنع نشر أي محتوى جنسي أو غير لائق في لُقطة');
+  }
+  const pays = Object.keys(PAYS).filter(k => f['p_' + k]);
+  if (!pays.length) pays.push('cod');
+
+  if (editId) {
+    const existing = D.listings.find(x => x.id === editId);
+    if (existing && (existing.owner === me || admin)) {
+      const { id: _eid, ...rest } = existing;
+      await st.set('listings', editId, {
+        ...rest,
+        title: f.title.trim(),
+        price: Math.max(0, +f.price || 0),
+        qty: Math.max(1, parseInt(f.qty, 10) || 1),
+        cond: isJob ? 'وظيفة' : (f.cond || 'جديد'),
+        media: pend.slice(),
+        cat: f.cat,
+        sub: f.sub || '',
+        city: f.city,
+        desc: f.desc.trim(),
+        pays,
+        updated: now()
+      });
+      editId = null;
+      pend = [];
+      modal = null;
+      tab = 'mine';
+      toast('تم حفظ تعديلات الإعلان ✓');
+      render();
+      return;
+    }
+    editId = null;
+  }
+
   const qt = quota();
   const p = prof(me);
   if (!p.name || !p.phone) return toast('أكمل اسمك ورقم هاتفك من حسابي أولاً');
   if (!qt.unlimited && qt.left <= 0) {
     return toast(qt.type === 'merchant' ? 'وصلت حد اليوم (15 منتجاً)، جرّب غداً' : 'استهلكت 10 إعلانات هذا الشهر، احذف إعلاناً قديماً أو اشترك كتاجر');
   }
-  const isJob = f.cat === 'وظائف';
-  if (!f.title.trim() || (!isJob && !(+f.price > 0))) return toast('اكتب العنوان والسعر الصحيح');
-  const pays = Object.keys(PAYS).filter(k => f['p_' + k]);
-  if (!pays.length) pays.push('cod');
   const t = now();
   const needsApproval = isJob && !isFounderUser(me);
   await st.set('listings', uid(), {
@@ -1378,7 +1580,7 @@ function cardNew(l) {
         h('div', { cls: 'pt' }, l.title),
         h('div', { cls: 'pp' }, l.price > 0 ? fmt(l.price) : 'الراتب حسب الاتفاق'),
         h('div', { cls: 'row sp mu', style: 'margin-bottom:8px' },
-          h('span', {}, '📍 ' + l.city + (sp.name ? ' • ' + sp.name.split(' ')[0] : '') + ' • ' + (l.cond || 'جديد') + (l.isDropship && admin ? ' • 📦 ' + l.sourcePlatform : '')),
+          h('span', { style: 'display:inline-flex;align-items:center;gap:4px' }, sp.avatar && h('img', { src: sp.avatar, style: 'width:16px;height:16px;border-radius:50%;object-fit:cover' }), '📍 ' + l.city + (sp.name ? ' • ' + sp.name.split(' ')[0] : '') + ' • ' + (l.cond || 'جديد') + (l.isDropship && admin ? ' • 📦 ' + l.sourcePlatform : '')),
           h('span', {}, lstat(l).views + ' 👁')
         )
       ),
@@ -1463,8 +1665,10 @@ function favV() {
 
 function addV() {
   if (!me) return h('div', { cls: 'card empty' }, 'يرجى تسجيل الدخول لإضافة إعلان جديد.', h('br'), h('button', { cls: 'btn', style: 'margin-top:10px', on: { click: () => openAuth('login') } }, 'تسجيل الدخول'));
+  const ed = editId ? D.listings.find(x => x.id === editId) : null;
+  if (editId && !ed) editId = null;
   const qt = quota(), v = {};
-  let condVal = 'جديد';
+  let condVal = (ed && ed.cond === 'مستعمل') ? 'مستعمل' : 'جديد';
   const prev = h('div', { cls: 'mg' });
   const showPrev = () => {
     prev.replaceChildren(...pend.map((m, i) =>
@@ -1476,7 +1680,7 @@ function addV() {
   };
   showPrev();
 
-  const f = (k, l, t = 'text', ph = '') => h('div', {}, h('label', {}, l), v[k] = h('input', { type: t, placeholder: ph, inputMode: t === 'number' ? 'numeric' : 'text' }));
+  const f = (k, l, t = 'text', ph = '', val = '') => h('div', {}, h('label', {}, l), v[k] = h('input', { type: t, value: val, placeholder: ph, inputMode: t === 'number' ? 'numeric' : 'text' }));
   const jobNote = h('div', { cls: 'mu', style: 'display:none;color:var(--am);font-weight:700;margin:6px 0' }, '💼 إعلانات الوظائف تُرسل للمراجعة ويتم نشرها فور موافقة المنشئ أو المشرف.');
   v.cat = h('select', {
     on: {
@@ -1485,29 +1689,35 @@ function addV() {
         jobNote.style.display = v.cat.value === 'وظائف' ? 'block' : 'none';
       }
     }
-  }, CATS.map(c => h('option', { value: c[1] }, c[0] + ' ' + c[1])));
+  }, CATS.map(c => h('option', { value: c[1], selected: ed && ed.cat === c[1] }, c[0] + ' ' + c[1])));
   v.sub = h('select', {});
-  const fillSub = () => v.sub.replaceChildren(...(SUBS[v.cat.value] || ['عام']).map(s => h('option', {}, s)));
-  fillSub();
-  v.city = h('select', {}, CITIES.map(c => h('option', { selected: prof(me).city === c }, c)));
+  const fillSub = (selSub = '') => v.sub.replaceChildren(...(SUBS[v.cat.value] || ['عام']).map(s => h('option', { selected: selSub === s }, s)));
+  fillSub(ed ? ed.sub : '');
+  if (ed && ed.cat === 'وظائف') jobNote.style.display = 'block';
+  v.city = h('select', {}, CITIES.map(c => h('option', { selected: (ed ? ed.city : prof(me).city) === c }, c)));
   v.desc = h('textarea', { rows: 3, placeholder: 'اكتب تفاصيل ومواصفات المنتج أو الوظيفة بوضوح...' });
+  if (ed) v.desc.value = ed.desc || '';
 
-  const bNew = h('button', { cls: 'on', type: 'button', on: { click: () => { condVal = 'جديد'; bNew.className = 'on'; bUsed.className = ''; } } }, '✨ جديد');
-  const bUsed = h('button', { cls: '', type: 'button', on: { click: () => { condVal = 'مستعمل'; bUsed.className = 'on'; bNew.className = ''; } } }, '🔄 مستعمل');
+  const bNew = h('button', { cls: condVal === 'جديد' ? 'on' : '', type: 'button', on: { click: () => { condVal = 'جديد'; bNew.className = 'on'; bUsed.className = ''; } } }, '✨ جديد');
+  const bUsed = h('button', { cls: condVal === 'مستعمل' ? 'on' : '', type: 'button', on: { click: () => { condVal = 'مستعمل'; bUsed.className = 'on'; bNew.className = ''; } } }, '🔄 مستعمل');
 
+  const edPays = (ed && ed.pays && ed.pays.length) ? ed.pays : ['cod'];
   const pk = h('div', { cls: 'ck' }, Object.entries(PAYS).map(([k, l]) => {
-    v['p_' + k] = h('input', { type: 'checkbox', checked: k === 'cod' });
+    v['p_' + k] = h('input', { type: 'checkbox', checked: edPays.includes(k) });
     return h('label', {}, v['p_' + k], l);
   }));
 
   return h('div', {},
-    h('h3', {}, '➕ نشر إعلان جديد'),
-    h('div', { cls: 'card', style: 'background:var(--pr2);border-color:transparent' }, h('b', { style: 'color:var(--pr);font-size:13px' }, qt.txt)),
+    h('div', { cls: 'row sp' },
+      h('h3', {}, ed ? '✏️ تعديل الإعلان' : '➕ نشر إعلان جديد'),
+      ed && h('button', { cls: 'btn s', on: { click: () => { editId = null; pend = []; tab = 'mine'; render(); } } }, '❌ إلغاء التعديل')
+    ),
+    !ed && h('div', { cls: 'card', style: 'background:var(--pr2);border-color:transparent' }, h('b', { style: 'color:var(--pr);font-size:13px' }, qt.txt)),
     h('div', { cls: 'card' },
-      f('title', 'عنوان الإعلان / المنتج / الوظيفة', 'text', 'مثال: هاتف آيفون 15 أو مطلوب موظف مبيعات'),
+      f('title', 'عنوان الإعلان / المنتج / الوظيفة', 'text', 'مثال: هاتف آيفون 15 أو مطلوب موظف مبيعات', ed ? ed.title : ''),
       h('div', { cls: 'g2' },
-        f('price', 'السعر أو الراتب (د.ع)', 'number', '0 للوظائف حسب الاتفاق'),
-        f('qty', 'الكمية المتوفرة', 'number', '1')
+        f('price', 'السعر أو الراتب (د.ع)', 'number', '0 للوظائف حسب الاتفاق', ed ? String(ed.price || 0) : ''),
+        f('qty', 'الكمية المتوفرة', 'number', '1', ed ? String(ed.qty || 1) : '')
       ),
       h('label', {}, 'حالة المنتج'),
       h('div', { cls: 'tabs2', style: 'margin-bottom:4px' }, bNew, bUsed),
@@ -1537,7 +1747,7 @@ function addV() {
             publish(payload);
           }
         }
-      }, '🚀 نشر الإعلان الآن')
+      }, ed ? '💾 حفظ تعديلات الإعلان' : '🚀 نشر الإعلان الآن')
     )
   );
 }
@@ -1560,6 +1770,7 @@ function mineV() {
           h('div', { cls: 'mu', style: 'color:var(--bl)' }, `👁 ${lstat(l).views} شاهدوا • 📞 ${lstat(l).people} تواصلوا`)
         ),
         h('div', { cls: 'row' },
+          h('button', { cls: 'btn s', on: { click: () => startEditListing(l) } }, '✏️ تعديل'),
           h('button', { cls: 'btn s', on: { click: async () => { const { id, ...r } = l; await st.set('listings', id, { ...r, pinned: !l.pinned }); toast(l.pinned ? 'تم إلغاء التثبيت' : 'تم تثبيت الإعلان بالأعلى 📌'); } } }, l.pinned ? '📌 مثبّت' : 'تثبيت'),
           h('button', { cls: 'btn d', on: { click: () => confirmDel(l) } }, 'حذف')
         )
@@ -1655,6 +1866,7 @@ function msgV() {
     const send = () => {
       const t = inp.value.trim();
       if (!t || chat.other === 'system') return;
+      if (hasBlockedSexualContent(t)) return toast('🚫 يُمنع إرسال أي محتوى جنسي أو غير لائق');
       st.set('messages', uid(), { lid: chat.lid, title: chat.title, from: me, to: chat.other, text: t, t: now() });
       inp.value = '';
     };
@@ -1696,6 +1908,10 @@ function msgV() {
 function profV() {
   if (!me) return h('div', { cls: 'card empty' }, 'أنت تتصفح كزائر.', h('br'), h('button', { cls: 'btn', style: 'margin-top:10px', on: { click: () => openAuth('login') } }, 'تسجيل الدخول / إنشاء حساب'));
   const p = prof(me), v = {};
+  let myAv = p.avatar || '';
+  const avBox = h('div', { style: 'width:64px;height:64px;border-radius:50%;background:var(--pr2);border:2px solid var(--pr);display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:28px;flex-shrink:0' },
+    myAv ? h('img', { src: myAv, style: 'width:100%;height:100%;object-fit:cover' }) : '👤'
+  );
   const f = (k, l) => h('div', {}, h('label', {}, l), v[k] = h('input', { value: p[k] || '' }));
   v.city = h('select', {}, CITIES.map(c => h('option', { selected: p.city === c }, c)));
 
@@ -1703,6 +1919,30 @@ function profV() {
     h('h3', {}, '👤 حسابي والإعدادات'),
     admin && h('button', { cls: 'btn am', style: 'width:100%;margin-bottom:8px', on: { click: () => { tab = 'adm'; render(); } } }, '👑 فتح لوحة تحكم المنشئ'),
     h('div', { cls: 'card' },
+      h('div', { cls: 'row', style: 'gap:12px;margin-bottom:10px' },
+        avBox,
+        h('div', { cls: 'row wrap', style: 'gap:6px' },
+          h('label', { cls: 'btn s', style: 'cursor:pointer' }, '📷 تغيير الصورة (اختياري)',
+            h('input', {
+              type: 'file', accept: 'image/*', style: 'display:none',
+              on: {
+                change: async e => {
+                  const file = e.target.files && e.target.files[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  const av = await compressAvatar(file);
+                  if (!av) return toast('تعذر قراءة الصورة');
+                  if (!(await checkImageSafe(av, file.name))) return toast('🚫 تم رفض الصورة لعدم مطابقتها سياسة المحتوى الآمن');
+                  myAv = av;
+                  avBox.replaceChildren(h('img', { src: av, style: 'width:100%;height:100%;object-fit:cover' }));
+                  toast('تم تحديث معاينة الصورة، اضغط حفظ التعديلات ✓');
+                }
+              }
+            })
+          ),
+          myAv && h('button', { cls: 'btn d', type: 'button', on: { click: () => { myAv = ''; avBox.replaceChildren('👤'); toast('تمت إزالة الصورة، اضغط حفظ التعديلات'); } } }, 'حذف الصورة')
+        )
+      ),
       f('name', 'الاسم أو اسم المتجر'),
       f('phone', 'رقم الهاتف (واتساب)'),
       h('label', {}, 'المحافظة'), v.city,
@@ -1710,10 +1950,13 @@ function profV() {
         h('button', {
           cls: 'btn', on: {
             click: async () => {
-              await st.set('profiles', me, { name: v.name.value.trim(), phone: v.phone.value.trim(), city: v.city.value });
+              const nmV = v.name.value.trim();
+              if (hasBlockedSexualContent(nmV)) return toast('🚫 الاسم غير مناسب، يرجى اختيار اسم لائق');
+              await st.set('profiles', me, { name: nmV, phone: v.phone.value.trim(), city: v.city.value, avatar: myAv });
               const acc = D.accounts.find(a => a.id === me);
-              if (acc) await st.set('accounts', me, { ...acc, name: v.name.value.trim(), phone: v.phone.value.trim(), city: v.city.value });
+              if (acc) await st.set('accounts', me, { ...acc, name: nmV, phone: v.phone.value.trim(), city: v.city.value, avatar: myAv });
               toast('تم حفظ البيانات ✓');
+              render();
             }
           }
         }, 'حفظ التعديلات'),
@@ -2301,12 +2544,22 @@ function adminV() {
       )
     );
   } else if (atab === 'ads') {
-    body = h('div', {}, D.listings.filter(alive).sort((a, b) => b.created - a.created).map(l =>
-      h('div', { cls: 'card row sp wrap' },
-        h('div', {}, h('b', {}, l.title), h('div', { cls: 'mu' }, `${nm(l.owner)} • ${fmt(l.price)}` + (l.isDropship ? ` • مصدر: ${l.sourcePlatform}` : ''))),
-        h('button', { cls: 'btn d', on: { click: () => confirmDel(l) } }, 'حذف')
+    const unsafeCnt = D.listings.filter(l => !isListingSafe(l)).length;
+    body = h('div', {},
+      h('div', { cls: 'card row sp wrap', style: 'background:var(--pr2);border-color:transparent' },
+        h('b', { style: 'font-size:12.5px' }, unsafeCnt ? `⚠️ تم رصد ${unsafeCnt} إعلان بمحتوى جنسي/مخالف` : '🛡️ الرقابة التلقائية للمحتوى الجنسي مفعّلة'),
+        h('button', { cls: 'btn d', on: { click: async () => { await scanAndPurgeUnsafeListings(false); render(); } } }, '🧹 فحص وحذف المخالف تلقائياً')
+      ),
+      D.listings.filter(alive).sort((a, b) => b.created - a.created).map(l =>
+        h('div', { cls: 'card row sp wrap' },
+          h('div', {}, h('b', {}, l.title), h('div', { cls: 'mu' }, `${nm(l.owner)} • ${fmt(l.price)}` + (l.isDropship ? ` • مصدر: ${l.sourcePlatform}` : ''))),
+          h('div', { cls: 'row' },
+            h('button', { cls: 'btn s', on: { click: () => startEditListing(l) } }, '✏️ تعديل'),
+            h('button', { cls: 'btn d', on: { click: () => confirmDel(l) } }, 'حذف')
+          )
+        )
       )
-    ));
+    );
   } else if (atab === 'rep') {
     body = h('div', {}, D.reports.length ? D.reports.map(r =>
       h('div', { cls: 'card' },
@@ -2377,12 +2630,18 @@ function modV() {
         )
       ) : h('div', { cls: 'empty' }, 'لا توجد وظائف بانتظار المراجعة.')
     ) : mtab === 'ads' ? (
-      allAds.length ? allAds.map(l =>
+      h('div', {},
+        h('div', { cls: 'card row sp wrap', style: 'background:var(--pr2);border-color:transparent' },
+          h('b', { style: 'font-size:12.5px' }, '🛡️ الرقابة التلقائية للمحتوى الجنسي مفعّلة'),
+          h('button', { cls: 'btn d', on: { click: async () => { await scanAndPurgeUnsafeListings(false); render(); } } }, '🧹 فحص وحذف المخالف تلقائياً')
+        ),
+        allAds.length ? allAds.map(l =>
         h('div', { cls: 'card row sp wrap' },
           h('div', {}, h('b', {}, l.title), h('div', { cls: 'mu' }, `${nm(l.owner)} • ${l.cat} • ${fmt(l.price)}`)),
           h('button', { cls: 'btn d', on: { click: () => confirmDel(l) } }, 'حذف غير مناسب')
         )
       ) : h('div', { cls: 'empty' }, 'لا توجد إعلانات.')
+      )
     ) : (
       D.reports.length ? D.reports.map(r =>
         h('div', { cls: 'card' },
@@ -2446,7 +2705,9 @@ function detailModal(l) {
         )
       ),
       h('div', { cls: 'mu' }, `📍 ${l.city} • ${l.cat}${l.sub ? ' › ' + l.sub : ''} • الكمية: ${l.qty || 1}`),
-      (admin || l.owner === me) && h('label', { cls: 'btn s', style: 'margin-top:8px;cursor:pointer' }, '📷 إضافة / تحديث صور المنتج',
+      (admin || l.owner === me) && h('div', { cls: 'row wrap', style: 'margin-top:8px;gap:6px' },
+        h('button', { cls: 'btn s', on: { click: () => startEditListing(l) } }, '✏️ تعديل الإعلان'),
+        h('label', { cls: 'btn s', style: 'cursor:pointer' }, '📷 إضافة / تحديث صور المنتج',
         h('input', {
           type: 'file', accept: 'image/*', multiple: true, style: 'display:none',
           on: {
@@ -2462,11 +2723,15 @@ function detailModal(l) {
             }
           }
         })
+        )
       ),
       safeDesc(l) && h('p', { style: 'font-size:13px;line-height:1.7;margin:8px 0' }, safeDesc(l)),
-      h('div', { cls: 'card' },
-        h('b', {}, sp.name || 'البائع'), ' ', m && h('span', { cls: 'bd ok' }, 'تاجر موثوق ✓'),
-        h('div', { cls: 'mu' }, l.exp ? 'ينتهي الإعلان: ' + new Date(l.exp).toLocaleDateString('ar-IQ') : 'منتج دائم')
+      h('div', { cls: 'card row', style: 'gap:10px' },
+        sp.avatar && h('img', { src: sp.avatar, style: 'width:38px;height:38px;border-radius:50%;object-fit:cover;border:1px solid var(--bd);flex-shrink:0' }),
+        h('div', {},
+          h('b', {}, sp.name || 'البائع'), ' ', m && h('span', { cls: 'bd ok' }, 'تاجر موثوق ✓'),
+          h('div', { cls: 'mu' }, l.exp ? 'ينتهي الإعلان: ' + new Date(l.exp).toLocaleDateString('ar-IQ') : 'منتج دائم')
+        )
       ),
       // التواصل المباشر مع المعلن (داخل التطبيق أو واتساب)
       h('div', { cls: 'row wrap', style: 'margin:8px 0' },
