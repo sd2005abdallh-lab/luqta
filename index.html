@@ -757,12 +757,12 @@ async function syncTelegramBot(silent = false) {
       if (/^(نفد|انتهى|حذف|مباع)/.test(title) || caption.includes('نفد') || caption.includes('انتهى')) {
         const targetTitle = title.replace(/^(نفد|انتهى|حذف|مباع)[:：\s]*/,'').trim() || (lines[1] || '');
         if (targetTitle) {
-          const prevC = D.listings.length;
-          D.listings = D.listings.filter(l => !(l.isDropship && l.title.includes(targetTitle)));
-          if (D.listings.length < prevC) {
+          const toDel = D.listings.filter(l => l.isDropship && l.title.includes(targetTitle));
+          for (const dItem of toDel) {
+            await st.del('listings', dItem.id);
             removed++;
-            syncLog.unshift(`🗑️ تم حذف "${targetTitle}" بناءً على أمر بوت التلغرام`);
           }
+          if (toDel.length) syncLog.unshift(`🗑️ تم حذف "${targetTitle}" بناءً على أمر بوت التلغرام`);
         }
         continue;
       }
@@ -791,6 +791,7 @@ async function syncTelegramBot(silent = false) {
         existing.price = exactPrice;
         existing.wholesale = exactPrice;
         existing.desc = descLines.join('\n') || existing.desc;
+        await st.set('listings', existing.id, existing);
         updated++;
       } else {
         const itemObj = {
@@ -817,7 +818,7 @@ async function syncTelegramBot(silent = false) {
           exp: 0,
           media: allMedia
         };
-        D.listings.push(itemObj);
+        await st.set('listings', itemObj.id, itemObj);
         added++;
         syncLog.unshift(`✈️ تمت إضافة "${title}" من تلغرام (${platName}) بسعر ${fmt(exactPrice)} (${allMedia.length} ملف)`);
       }
