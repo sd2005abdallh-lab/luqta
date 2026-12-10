@@ -553,7 +553,7 @@ function hasBlockedSexualContent(txt) {
   return false;
 }
 
-const isListingSafe = l => l && !hasBlockedSexualContent((l.title || '') + ' ' + (l.desc || '') + ' ' + (l.sub || ''));
+const isListingSafe = l => l && (l.modApproved || (!l.flaggedModeration && !(l.media || []).some(m => m.flaggedImg) && !hasBlockedSexualContent((l.title || '') + ' ' + (l.desc || '') + ' ' + (l.sub || ''))));
 
 async function scanAndPurgeUnsafeListings(silent = false) {
   const bad = D.listings.filter(l => !isListingSafe(l));
@@ -561,10 +561,10 @@ async function scanAndPurgeUnsafeListings(silent = false) {
     if (!silent) toast('✓ لم يتم العثور على أي إعلانات مخالفة أو جنسية');
     return 0;
   }
-  for (const l of bad) {
-    await st.del('listings', l.id);
-  }
-  if (!silent) toast(`🧹 تم حذف ${bad.length} إعلان مخالف تلقائياً ✓`);
+  atab = 'modq';
+  tab = 'adm';
+  if (!silent) toast(`🚨 تم رصد ${bad.length} إعلان للمراجعة — اختر الإبقاء أو المسح مع الباند`);
+  render();
   return bad.length;
 }
 
@@ -622,13 +622,21 @@ const isMod = (id = me) => {
   const a = D.accounts.find(x => x.id === id);
   return !!(a && a.isModerator);
 };
-const alive = l => !l.pendingApproval && isListingSafe(l) && (l.type === 'merchant' || !l.exp || l.exp > now());
+const alive = l => !l.pendingApproval && isListingSafe(l) && !(D.accounts.find(a => a.id === l.owner)?.banApp) && (l.type === 'merchant' || !l.exp || l.exp > now());
 const mine = (id = me) => D.listings.filter(l => l.owner === id && (alive(l) || l.pendingApproval));
 const subPrice = id => D.merchants.some(x => x.id === id && x.until) ? SUB_PRICE : SUB_PRICE / 2;
 const lstat = l => {
-  const a = D.stats.filter(s => s.lid === l.id);
+  const a = D.stats.filter(s => s.lid === l.id && s.type !== 'rating');
   return { views: a.length, people: a.filter(s => s.c > 0).length };
 };
+const sellerRating = ownerId => {
+  const rs = D.stats.filter(s => s.type === 'rating' && s.seller === ownerId && s.stars > 0);
+  const count = rs.length;
+  const avg = count ? (rs.reduce((sum, x) => sum + Number(x.stars || 0), 0) / count).toFixed(1) : '0.0';
+  const myRow = me ? rs.find(s => s.rater === me) : null;
+  return { avg, count, myStars: myRow ? Number(myRow.stars) : 0 };
+};
+let minP = '', maxP = '', merchOnly = false;
 const unread = () => {
   if (!me) return 0;
   try { return D.messages.filter(x => x.to === me && x.t > (+localStorage.getItem('lq_ms_' + me) || 0)).length; }
@@ -1089,6 +1097,7 @@ function authModal() {
         (a.name && a.name.trim() === val)
       );
       if (!acc) return toast('الحساب غير موجود، اضغط "إنشاء حساب جديد"');
+      if (acc.banApp) return toast('⛔ تم حظر هذا الحساب من دخول التطبيق لمخالفة السياسات');
       if (acc.isFounder) return toast('لدخول المنشئ، اكتب بريد الإدارة الإلكتروني وكلمة المرور');
       if (normNum(acc.pass) !== pw) return toast('كلمة المرور غير صحيحة');
       setSession(acc.id, false);
@@ -1273,11 +1282,9 @@ async function pickMedia(arr, files, cb) {
       if (f.size > 15e6) { toast('حجم الصورة كبير جداً: ' + f.name); continue; }
       const u = await compressImage(f);
       if (u) {
-        if (!(await checkImageSafe(u, f.name))) {
-          toast('🚫 تم رفض الصورة لعدم مطابقتها سياسة المحتوى الآمن');
-          continue;
-        }
-        arr.push({ u, v: false });
+        const imgSafe = await checkImageSafe(u, f.name);
+        arr.push({ u, v: false, flaggedImg: !imgSafe });
+        if (!imgSafe) toast('⚠️ تم تعليق الصورة للمراجعة الأمنية قبل النشر');
         added++;
       }
       else toast('تعذّر قراءة الصورة: ' + f.name);
@@ -1290,11 +1297,14 @@ async function pickMedia(arr, files, cb) {
 /* ---------- Core Actions ---------- */
 async function publish(f) {
   if (!me) return openAuth('login');
+  const myAcc = D.accounts.find(a => a.id === me);
+  if (myAcc && myAcc.banPost && !admin) return toast('🚫 حسابك محظور من النشر وتعديل الإعلانات لمخالفة السياسات');
   const isJob = f.cat === 'وظائف';
   if (!f.title.trim() || (!isJob && !(+f.price > 0))) return toast('اكتب العنوان والسعر الصحيح');
-  if (hasBlockedSexualContent(f.title + ' ' + f.desc + ' ' + (f.sub || ''))) {
-    return toast('🚫 يُمنع نشر أي محتوى جنسي أو غير لائق في لُقطة');
-  }
+  const hasBadText = hasBlockedSexualContent(f.title + ' ' + f.desc + ' ' + (f.sub || ''));
+  const hasBadImg = pend.some(m => m.flaggedImg);
+  const needsModReview = !admin && (hasBadText || hasBadImg);
+  const flagReason = hasBadText && hasBadImg ? 'نص وصور مخالفة' : hasBadText ? 'كلمات/محتوى جنسي محظور' : hasBadImg ? 'صور مشبوهة للمراجعة' : '';
   const pays = Object.keys(PAYS).filter(k => f['p_' + k]);
   if (!pays.length) pays.push('cod');
 
@@ -1314,13 +1324,16 @@ async function publish(f) {
         city: f.city,
         desc: f.desc.trim(),
         pays,
+        flaggedModeration: needsModReview,
+        flagReason: needsModReview ? flagReason : '',
+        modApproved: needsModReview ? false : !!existing.modApproved,
         updated: now()
       });
       editId = null;
       pend = [];
       modal = null;
       tab = 'mine';
-      toast('تم حفظ تعديلات الإعلان ✓');
+      toast(needsModReview ? '⏳ تم إرسال التعديل للمراجعة الأمنية قبل الظهور' : 'تم حفظ تعديلات الإعلان ✓');
       render();
       return;
     }
@@ -1349,14 +1362,17 @@ async function publish(f) {
     pays,
     type: qt.type,
     pendingApproval: needsApproval,
+    flaggedModeration: needsModReview,
+    flagReason: needsModReview ? flagReason : '',
+    modApproved: false,
     created: t,
     exp: qt.type === 'user' ? t + MONTH : 0
   });
   coin();
   pend = [];
   modal = null;
-  tab = needsApproval ? 'mine' : 'home';
-  toast(needsApproval ? '⏳ تم إرسال إعلان الوظيفة للمراجعة وسيُنشر بعد موافقة المنشئ أو المشرف' : 'تم نشر إعلانك ✓');
+  tab = (needsApproval || needsModReview) ? 'mine' : 'home';
+  toast(needsModReview ? '⏳ تم إرسال الإعلان للمراجعة الأمنية ولن يظهر للعامة حتى يوافق المنشئ' : needsApproval ? '⏳ تم إرسال إعلان الوظيفة للمراجعة وسيُنشر بعد موافقة المنشئ أو المشرف' : 'تم نشر إعلانك ✓');
   render();
 }
 
@@ -1507,7 +1523,7 @@ function paintHeader() {
         ['ord', '🛒 الطلبات'],
         ['msg', '💬 المحادثات'],
         ['plan', '⭐ باقة التاجر'],
-        ...(admin ? [['adm', '👑 لوحة المنشئ']] : isMod() ? [['mod', '🛡️ لوحة المشرف']] : [])
+        ...(admin ? [['adm', (() => { const c = D.listings.filter(l => !isListingSafe(l)).length + D.requests.filter(m => m.status === 'pending').length + D.listings.filter(l => l.pendingApproval).length + D.reports.length + D.orders.filter(o => o.isDropship && o.status === 'جديد').length; return '👑 لوحة المنشئ' + (c > 0 ? ` (${c})` : ''); })()]] : isMod() ? [['mod', '🛡️ لوحة المشرف']] : [])
       ].map(([k, l]) =>
         h('button', {
           cls: 'tab' + (tab === k ? ' on' : ''),
@@ -1581,7 +1597,7 @@ function cardNew(l) {
         h('div', { cls: 'pp' }, l.price > 0 ? fmt(l.price) : 'الراتب حسب الاتفاق'),
         h('div', { cls: 'row sp mu', style: 'margin-bottom:8px' },
           h('span', { style: 'display:inline-flex;align-items:center;gap:4px' }, sp.avatar && h('img', { src: sp.avatar, style: 'width:16px;height:16px;border-radius:50%;object-fit:cover' }), '📍 ' + l.city + (sp.name ? ' • ' + sp.name.split(' ')[0] : '') + ' • ' + (l.cond || 'جديد') + (l.isDropship && admin ? ' • 📦 ' + l.sourcePlatform : '')),
-          h('span', {}, lstat(l).views + ' 👁')
+          h('span', {}, (sellerRating(l.owner).count ? `⭐ ${sellerRating(l.owner).avg} • ` : '') + lstat(l).views + ' 👁')
         )
       ),
       h('div', { cls: 'row' },
@@ -1610,7 +1626,10 @@ function homeV() {
     (!cat || l.cat === cat) &&
     (!sub || l.sub === sub) &&
     (!city || l.city === city) &&
-    (!condF || (l.cond || 'جديد') === condF)
+    (!condF || (l.cond || 'جديد') === condF) &&
+    (!minP || (l.price || 0) >= +minP) &&
+    (!maxP || (l.price || 0) <= +maxP) &&
+    (!merchOnly || l.type === 'merchant')
   );
   ls = ls.sort((a, b) => ((b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)) || (sortK === 'lo' ? a.price - b.price : sortK === 'hi' ? b.price - a.price : b.created - a.created));
 
@@ -1651,6 +1670,18 @@ function homeV() {
         )
       )
     ),
+    h('div', { cls: 'row wrap', style: 'gap:6px;margin-bottom:10px' },
+      h('input', { type: 'number', placeholder: 'السعر من (د.ع)', value: minP, style: 'flex:1;min-width:110px;padding:7px 10px;font-size:12px', on: { change: e => { minP = e.target.value; render(); } } }),
+      h('input', { type: 'number', placeholder: 'السعر إلى (د.ع)', value: maxP, style: 'flex:1;min-width:110px;padding:7px 10px;font-size:12px', on: { change: e => { maxP = e.target.value; render(); } } }),
+      h('button', {
+        cls: 'chip' + (merchOnly ? ' on' : ''), type: 'button',
+        on: { click: () => { merchOnly = !merchOnly; render(); } }
+      }, '⭐ تجار موثوقين فقط'),
+      (minP || maxP || merchOnly) && h('button', {
+        cls: 'chip', type: 'button',
+        on: { click: () => { minP = ''; maxP = ''; merchOnly = false; render(); } }
+      }, '✕ مسح الفلتر')
+    ),
     ls.length ? h('div', { cls: 'grid' }, ls.map(cardNew)) : h('div', { cls: 'empty' }, 'لا توجد منتجات مطابقة حالياً.')
   );
 }
@@ -1665,6 +1696,8 @@ function favV() {
 
 function addV() {
   if (!me) return h('div', { cls: 'card empty' }, 'يرجى تسجيل الدخول لإضافة إعلان جديد.', h('br'), h('button', { cls: 'btn', style: 'margin-top:10px', on: { click: () => openAuth('login') } }, 'تسجيل الدخول'));
+  const myAccAdd = D.accounts.find(a => a.id === me);
+  if (myAccAdd && myAccAdd.banPost && !admin) return h('div', { cls: 'card empty', style: 'color:var(--dn)' }, '🚫 حسابك محظور من النشر وتعديل الإعلانات لمخالفة سياسة المحتوى الآمن.');
   const ed = editId ? D.listings.find(x => x.id === editId) : null;
   if (editId && !ed) editId = null;
   const qt = quota(), v = {};
@@ -1765,7 +1798,7 @@ function mineV() {
     ls.length ? ls.map(l =>
       h('div', { cls: 'card row sp wrap' },
         h('div', {},
-          h('b', {}, l.title), ' ', l.pendingApproval ? h('span', { cls: 'bd am' }, '⏳ قيد مراجعة الوظيفة') : h('span', { cls: 'bd' }, l.cond || 'جديد'),
+          h('b', {}, l.title), ' ', !isListingSafe(l) ? h('span', { cls: 'bd', style: 'background:var(--dn)' }, '🛡️ قيد المراجعة الأمنية') : l.pendingApproval ? h('span', { cls: 'bd am' }, '⏳ قيد مراجعة الوظيفة') : h('span', { cls: 'bd' }, l.cond || 'جديد'),
           h('div', { cls: 'mu' }, fmt(l.price) + (l.qty ? ' • الكمية: ' + l.qty : '') + (l.exp ? ' • ينتهي ' + new Date(l.exp).toLocaleDateString('ar-IQ') : ' • دائم')),
           h('div', { cls: 'mu', style: 'color:var(--bl)' }, `👁 ${lstat(l).views} شاهدوا • 📞 ${lstat(l).people} تواصلوا`)
         ),
@@ -1874,7 +1907,10 @@ function msgV() {
 
     return h('div', {},
       h('div', { cls: 'row sp' },
-        h('b', {}, '💬 ' + (chat.other === 'system' ? 'إشعارات النظام' : (prof(chat.other).name || 'مستخدم')) + ' – ' + chat.title),
+        h('div', { cls: 'row', style: 'gap:8px' },
+          chat.other !== 'system' && prof(chat.other).avatar && h('img', { src: prof(chat.other).avatar, style: 'width:30px;height:30px;border-radius:50%;object-fit:cover;border:1px solid var(--bd)' }),
+          h('b', {}, (chat.other === 'system' ? '🔔 إشعارات النظام' : (prof(chat.other).name || 'مستخدم')) + ' – ' + chat.title)
+        ),
         h('button', { cls: 'btn s', on: { click: () => { chat = null; render(); } } }, 'رجوع')
       ),
       h('div', { cls: 'chat' },
@@ -1895,9 +1931,14 @@ function msgV() {
     h('h3', {}, '💬 المحادثات وإشعارات الاشتراك'),
     cs.length ? cs.map(c =>
       h('div', { cls: 'card row sp', style: 'cursor:pointer', on: { click: () => { chat = { lid: c.lid, title: c.title, other: c.other }; render(); } } },
-        h('div', {},
-          h('b', {}, c.other === 'system' ? '🔔 إشعارات النظام والاشتراك' : (prof(c.other).name || 'مستخدم')),
-          h('div', { cls: 'mu' }, c.title + ' • ' + c.text.slice(0, 48))
+        h('div', { cls: 'row', style: 'gap:10px' },
+          c.other !== 'system' && (prof(c.other).avatar
+            ? h('img', { src: prof(c.other).avatar, style: 'width:36px;height:36px;border-radius:50%;object-fit:cover;border:1px solid var(--bd);flex-shrink:0' })
+            : h('div', { style: 'width:36px;height:36px;border-radius:50%;background:var(--pr2);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0' }, '👤')),
+          h('div', {},
+            h('b', {}, c.other === 'system' ? '🔔 إشعارات النظام والاشتراك' : (prof(c.other).name || 'مستخدم')),
+            h('div', { cls: 'mu' }, c.title + ' • ' + c.text.slice(0, 48))
+          )
         ),
         h('span', { cls: 'mu' }, new Date(c.t).toLocaleDateString('ar-IQ'))
       )
@@ -1971,14 +2012,14 @@ function profV() {
         h('button', {
           cls: 'btn d', on: {
             click: async () => {
-              if (!await ask('تحذير: سيتم حذف حسابك وجميع إعلاناتك وبياناتك نهائياً ولا يمكن التراجع. هل أنت متأكد؟')) return;
-              D.listings = D.listings.filter(l => l.owner !== me);
-              D.accounts = D.accounts.filter(a => a.id !== me);
-              D.profiles = D.profiles.filter(x => x.id !== me);
-              D.merchants = D.merchants.filter(x => x.id !== me);
-              D.requests = D.requests.filter(x => x.id !== me);
-              LS.p('listings', D.listings); LS.p('accounts', D.accounts);
-              LS.p('profiles', D.profiles); LS.p('merchants', D.merchants); LS.p('requests', D.requests);
+              if (!await ask('تحذير: سيتم حذف حسابك وجميع إعلاناتك وبياناتك نهائياً من السحابة ولا يمكن التراجع. هل أنت متأكد؟')) return;
+              const myUid = me;
+              for (const l of D.listings.filter(x => x.owner === myUid)) await st.del('listings', l.id);
+              await st.del('accounts', myUid);
+              await st.del('profiles', myUid);
+              await st.del('merchants', myUid);
+              await st.del('requests', myUid);
+              if (fbAuth && fbAuth.currentUser) { try { await fbAuth.signOut(); } catch (e) {} }
               setSession(null, false);
               tab = 'home';
               toast('تم حذف الحساب وجميع البيانات نهائياً ✓');
@@ -2429,13 +2470,45 @@ function adminV() {
       D.accounts.map(a => {
         const m = merch(a.id);
         return h('div', { cls: 'card row sp wrap', style: 'margin:6px 0' },
-          h('div', {},
-            h('b', {}, a.name), ' ',
+          h('div', { cls: 'row', style: 'gap:10px' },
+            a.avatar
+              ? h('img', { src: a.avatar, style: 'width:34px;height:34px;border-radius:50%;object-fit:cover;border:1px solid var(--bd);flex-shrink:0' })
+              : h('div', { style: 'width:34px;height:34px;border-radius:50%;background:var(--pr2);display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0' }, '👤'),
+            h('div', {},
+              h('b', {}, a.name), ' ',
             a.isFounder ? h('span', { cls: 'bd am' }, 'المنشئ 👑') : m ? h('span', { cls: 'bd ok' }, m.unlimited ? '♾️ غير محدود' : 'تاجر ✓') : h('span', { cls: 'bd' }, 'عادي'),
             h('div', { cls: 'mu' }, `📞 ${a.phone} • 📍 ${a.city || '—'} • إعلانات: ${mine(a.id).length}`)
+            )
           )
         );
       })
+      ,
+      h('div', { cls: 'card' },
+        h('b', {}, '⛔ الحسابات المحظورة (الباند)'),
+        (() => {
+          const banned = D.accounts.filter(a => a.banApp || a.banPost);
+          if (!banned.length) return h('div', { cls: 'mu', style: 'margin-top:6px' }, 'لا توجد حسابات محظورة حالياً.');
+          return h('div', { style: 'margin-top:8px;display:flex;flex-direction:column;gap:8px' }, banned.map(a =>
+            h('div', { cls: 'row sp wrap', style: 'border-top:1px solid var(--bd);padding-top:8px' },
+              h('div', {},
+                h('b', {}, a.name || 'مستخدم'), ' ',
+                h('span', { cls: 'bd', style: 'background:var(--dn)' }, a.banApp ? '⛔ باند دخول التطبيق' : '🚫 باند النشر فقط'),
+                h('div', { cls: 'mu' }, a.phone || '')
+              ),
+              h('button', {
+                cls: 'btn s',
+                on: {
+                  click: async () => {
+                    await st.set('accounts', a.id, { ...a, banApp: false, banPost: false });
+                    toast('تم فك الحظر عن الحساب ✓');
+                    render();
+                  }
+                }
+              }, '🔓 فك الحظر')
+            )
+          ));
+        })()
+      )
     );
   } else if (atab === 'req') {
     body = h('div', {},
@@ -2543,12 +2616,51 @@ function adminV() {
         }, 'إضافة وتعيين كمشرف')
       )
     );
+  } else if (atab === 'modq') {
+    const flaggedList = D.listings.filter(l => !isListingSafe(l)).sort((a, b) => (b.created || 0) - (a.created || 0));
+    body = h('div', {},
+      h('div', { cls: 'card', style: 'background:var(--pr2);border-color:transparent' },
+        h('b', {}, '🛡️ مراجعة المحتوى المشبوه أو الجنسي قبل المسح'),
+        h('div', { cls: 'mu', style: 'margin-top:4px' }, 'هذه الإعلانات مخفية عن جميع المستخدمين. يمكنك معاينة الصور والنص ثم اختيار الإبقاء أو المسح مع حظر المستخدم.')
+      ),
+      flaggedList.length ? flaggedList.map(l => {
+        const sp = prof(l.owner);
+        const imgs = (l.media || []).filter(m => mu(m));
+        return h('div', { cls: 'card', style: 'border:1.5px solid var(--dn)' },
+          h('div', { cls: 'row sp wrap' },
+            h('b', { style: 'font-size:15px' }, l.title || 'بدون عنوان'),
+            h('span', { cls: 'bd', style: 'background:var(--dn)' }, l.flagReason || 'محتوى مخالف/جنسي')
+          ),
+          h('div', { cls: 'mu', style: 'margin:4px 0' }, `المعلن: ${sp.name || 'غير معروف'} (${sp.phone || '—'}) • 📍 ${l.city || '—'} • ${fmt(l.price)}`),
+          l.desc && h('p', { style: 'font-size:13px;background:var(--bg);padding:8px;border-radius:8px;margin:6px 0' }, l.desc),
+          imgs.length ? h('div', { cls: 'mg', style: 'margin:8px 0' }, imgs.map(m => h('div', { cls: 'mg-item' }, mEl(m)))) : h('div', { cls: 'mu' }, 'لا توجد صور مرفقة'),
+          h('div', { cls: 'row wrap', style: 'margin-top:10px;gap:8px' },
+            h('button', {
+              cls: 'btn', style: 'flex:1',
+              on: {
+                click: async () => {
+                  const { id, ...rest } = l;
+                  const cleanMedia = (l.media || []).map(m => ({ u: m.u, v: !!m.v }));
+                  await st.set('listings', id, { ...rest, media: cleanMedia, flaggedModeration: false, flagReason: '', modApproved: true });
+                  toast('✅ تمت الموافقة على الإعلان وإبقاؤه في السوق');
+                  render();
+                }
+              }
+            }, '✅ إبقاء (سماح بالنشر)'),
+            h('button', {
+              cls: 'btn d', style: 'flex:1',
+              on: { click: () => { modal = { k: 'ban', l }; render(); } }
+            }, '🗑️ مسح الإعلان / حظر')
+          )
+        );
+      }) : h('div', { cls: 'empty' }, '✓ لا توجد أي إعلانات مشبوهة بانتظار قرارك حالياً.')
+    );
   } else if (atab === 'ads') {
     const unsafeCnt = D.listings.filter(l => !isListingSafe(l)).length;
     body = h('div', {},
       h('div', { cls: 'card row sp wrap', style: 'background:var(--pr2);border-color:transparent' },
-        h('b', { style: 'font-size:12.5px' }, unsafeCnt ? `⚠️ تم رصد ${unsafeCnt} إعلان بمحتوى جنسي/مخالف` : '🛡️ الرقابة التلقائية للمحتوى الجنسي مفعّلة'),
-        h('button', { cls: 'btn d', on: { click: async () => { await scanAndPurgeUnsafeListings(false); render(); } } }, '🧹 فحص وحذف المخالف تلقائياً')
+        h('b', { style: 'font-size:12.5px' }, unsafeCnt ? `🚨 يوجد ${unsafeCnt} إعلان بانتظار قرارك (إبقاء أو مسح)` : '🛡️ الرقابة التلقائية مفعّلة (تُعرض للمنشئ قبل المسح)'),
+        h('button', { cls: 'btn d', on: { click: () => { atab = 'modq'; render(); } } }, `🛡️ عرض المراجعة (${unsafeCnt})`)
       ),
       D.listings.filter(alive).sort((a, b) => b.created - a.created).map(l =>
         h('div', { cls: 'card row sp wrap' },
@@ -2565,7 +2677,7 @@ function adminV() {
       h('div', { cls: 'card' },
         h('b', {}, r.title), h('div', { cls: 'mu' }, 'السبب: ' + r.reason),
         h('div', { cls: 'row', style: 'margin-top:8px' },
-          h('button', { cls: 'btn d', on: { click: () => { st.del('listings', r.lid); st.del('reports', r.id); } } }, 'حذف الإعلان'),
+          h('button', { cls: 'btn d', on: { click: async () => { const l = D.listings.find(x => x.id === r.lid); if (l) { modal = { k: 'ban', l, repId: r.id }; render(); } else { await st.del('reports', r.id); toast('الإعلان محذوف مسبقاً، تم إغلاق البلاغ ✓'); } } } }, '🗑️ مسح / حظر'),
           h('button', { cls: 'btn s', on: { click: () => st.del('reports', r.id) } }, 'تجاهل')
         )
       )
@@ -2582,8 +2694,13 @@ function adminV() {
       h('div', {}, h('b', {}, actvMerch.length), 'تاجر مفعّل'),
       h('div', {}, h('b', {}, dropOrders.length), 'طلب دروب شوبنغ')
     ),
+    D.listings.some(l => !isListingSafe(l)) && atab !== 'modq' && h('div', { cls: 'card row sp wrap', style: 'background:#fef2f2;border-color:var(--dn);margin-bottom:10px' },
+      h('b', { style: 'color:var(--dn)' }, `🚨 يوجد ${D.listings.filter(l => !isListingSafe(l)).length} إعلان مخالف/جنسي بانتظار قرارك (إبقاء أو مسح + باند)`),
+      h('button', { cls: 'btn d', on: { click: () => { atab = 'modq'; render(); } } }, '👁️ معاينة واتخاذ قرار')
+    ),
     h('div', { cls: 'chips' },
       [
+        ['modq', `🚨 مراجعة المخالفات (${D.listings.filter(l => !isListingSafe(l)).length})`],
         ['drop', '🤖 دروب شوبنغ العراق'],
         ['dord', `📦 طلبات الموردين (${dropOrders.length})`],
         ['jobs', `💼 الوظائف (${D.listings.filter(l => l.pendingApproval).length})`],
@@ -2633,7 +2750,7 @@ function modV() {
       h('div', {},
         h('div', { cls: 'card row sp wrap', style: 'background:var(--pr2);border-color:transparent' },
           h('b', { style: 'font-size:12.5px' }, '🛡️ الرقابة التلقائية للمحتوى الجنسي مفعّلة'),
-          h('button', { cls: 'btn d', on: { click: async () => { await scanAndPurgeUnsafeListings(false); render(); } } }, '🧹 فحص وحذف المخالف تلقائياً')
+          h('button', { cls: 'btn d', on: { click: async () => { await scanAndPurgeUnsafeListings(false); } } }, '👁️ معاينة المخالفات قبل المسح')
         ),
         allAds.length ? allAds.map(l =>
         h('div', { cls: 'card row sp wrap' },
@@ -2647,7 +2764,7 @@ function modV() {
         h('div', { cls: 'card' },
           h('b', {}, r.title), h('div', { cls: 'mu' }, 'السبب: ' + r.reason),
           h('div', { cls: 'row', style: 'margin-top:8px' },
-            h('button', { cls: 'btn d', on: { click: () => { st.del('listings', r.lid); st.del('reports', r.id); } } }, 'حذف الإعلان'),
+            h('button', { cls: 'btn d', on: { click: async () => { const l = D.listings.find(x => x.id === r.lid); if (l) { modal = { k: 'ban', l, repId: r.id }; render(); } else { await st.del('reports', r.id); toast('الإعلان محذوف مسبقاً، تم إغلاق البلاغ ✓'); } } } }, '🗑️ مسح / حظر'),
             h('button', { cls: 'btn s', on: { click: () => st.del('reports', r.id) } }, 'تجاهل')
           )
         )
@@ -2726,13 +2843,36 @@ function detailModal(l) {
         )
       ),
       safeDesc(l) && h('p', { style: 'font-size:13px;line-height:1.7;margin:8px 0' }, safeDesc(l)),
-      h('div', { cls: 'card row', style: 'gap:10px' },
-        sp.avatar && h('img', { src: sp.avatar, style: 'width:38px;height:38px;border-radius:50%;object-fit:cover;border:1px solid var(--bd);flex-shrink:0' }),
-        h('div', {},
-          h('b', {}, sp.name || 'البائع'), ' ', m && h('span', { cls: 'bd ok' }, 'تاجر موثوق ✓'),
-          h('div', { cls: 'mu' }, l.exp ? 'ينتهي الإعلان: ' + new Date(l.exp).toLocaleDateString('ar-IQ') : 'منتج دائم')
-        )
-      ),
+      (() => {
+        const sr = sellerRating(l.owner);
+        return h('div', { cls: 'card' },
+          h('div', { cls: 'row sp wrap' },
+            h('div', { cls: 'row', style: 'gap:10px' },
+              sp.avatar && h('img', { src: sp.avatar, style: 'width:38px;height:38px;border-radius:50%;object-fit:cover;border:1px solid var(--bd);flex-shrink:0' }),
+              h('div', {},
+                h('b', {}, sp.name || 'البائع'), ' ', m && h('span', { cls: 'bd ok' }, 'تاجر موثوق ✓'),
+                h('div', { cls: 'mu' }, (l.exp ? 'ينتهي الإعلان: ' + new Date(l.exp).toLocaleDateString('ar-IQ') : 'منتج دائم') + (sr.count ? ` • ⭐ ${sr.avg} (${sr.count} تقييم)` : ' • بدون تقييمات بعد'))
+              )
+            )
+          ),
+          me && l.owner !== me && h('div', { cls: 'row wrap', style: 'margin-top:8px;padding-top:8px;border-top:1px solid var(--bd);gap:4px' },
+            h('span', { cls: 'mu', style: 'margin-left:6px' }, 'قيّم البائع:'),
+            [1, 2, 3, 4, 5].map(stVal =>
+              h('button', {
+                cls: 'btn s',
+                style: `padding:3px 7px;font-size:13px;${sr.myStars >= stVal ? 'background:var(--am);color:#111;border-color:var(--am)' : ''}`,
+                on: {
+                  click: async () => {
+                    await st.set('stats', 'rate_' + l.owner + '_' + me, { type: 'rating', seller: l.owner, rater: me, stars: stVal, t: now() });
+                    toast(`تم تقييم البائع بـ ${stVal} نجوم ⭐`);
+                    render();
+                  }
+                }
+              }, '★')
+            )
+          )
+        );
+      })(),
       // التواصل المباشر مع المعلن (داخل التطبيق أو واتساب)
       h('div', { cls: 'row wrap', style: 'margin:8px 0' },
         h('button', {
@@ -2835,6 +2975,48 @@ function detailModal(l) {
   );
 }
 
+function banChoiceModal(l, repId = null) {
+  if (!l) return null;
+  const sp = prof(l.owner);
+  const acc = D.accounts.find(a => a.id === l.owner);
+  const doAction = async (banMode) => {
+    if (banMode === 'app') {
+      const ownerAds = D.listings.filter(x => x.owner === l.owner);
+      for (const ad of ownerAds) await st.del('listings', ad.id);
+    } else {
+      await st.del('listings', l.id);
+    }
+    if (repId) await st.del('reports', repId);
+    if (banMode && acc && !acc.isFounder) {
+      await st.set('accounts', acc.id, {
+        ...acc,
+        banPost: true,
+        banApp: banMode === 'app' ? true : !!acc.banApp
+      });
+    }
+    modal = null;
+    if (banMode === 'app') toast('⛔ تم حظر المستخدم نهائياً ومسح جميع إعلاناته');
+    else if (banMode === 'post') toast('🗑️ تم مسح الإعلان + 🚫 حظر من النشر فقط (تبقى منتجاته السابقة)');
+    else toast('🗑️ تم مسح الإعلان فقط');
+    render();
+  };
+  return h('div', { cls: 'm ctr', on: { click: e => { if (e.target.classList.contains('m')) { modal = null; render(); } } } },
+    h('div', {},
+      h('div', { cls: 'row sp', style: 'margin-bottom:8px' },
+        h('h3', { style: 'margin:0;color:var(--dn)' }, '🗑️ مسح الإعلان وإجراء الحظر'),
+        h('button', { cls: 'btn s', on: { click: () => { modal = null; render(); } } }, '✕')
+      ),
+      h('p', { style: 'font-size:13px;line-height:1.6' }, `هل تريد مسح الإعلان "${l.title}" للمعلن (${sp.name || 'غير معروف'} - ${sp.phone || 'بدون رقم'})؟ اختر نوع الإجراء:`),
+      h('div', { style: 'display:flex;flex-direction:column;gap:8px;margin-top:12px' },
+        h('button', { cls: 'btn s', style: 'width:100%', on: { click: () => doAction(null) } }, '🗑️ مسح الإعلان فقط (بدون باند)'),
+        acc && !acc.isFounder && h('button', { cls: 'btn am', style: 'width:100%', on: { click: () => doAction('post') } }, '🚫 باند من النشر فقط (تبقى منتجاته السابقة)'),
+        acc && !acc.isFounder && h('button', { cls: 'btn d', style: 'width:100%', on: { click: () => doAction('app') } }, '⛔ باند نهائي من التطبيق (حظر + مسح كل منتجاته)'),
+        h('button', { cls: 'btn s', style: 'width:100%', on: { click: () => { modal = null; render(); } } }, 'إلغاء')
+      )
+    )
+  );
+}
+
 /* ---------- Privacy Policy & PWA Download Modals ---------- */
 function privacyModal() {
   return h('div', { cls: 'm', on: { click: e => { if (e.target.classList.contains('m')) { modal = null; render(); } } } },
@@ -2903,13 +3085,43 @@ function pwaModal() {
 
 /* ---------- Main Render ---------- */
 function render(keepFocus = 0) {
+  if (me && !admin) {
+    const _myAcc = D.accounts.find(a => a.id === me);
+    if (_myAcc && _myAcc.banApp) {
+      setSession(null, false);
+      tab = 'home';
+      toast('⛔ تم حظر حسابك من دخول التطبيق لمخالفة السياسات');
+    }
+  }
   if (tab === 'adm' && !admin) tab = 'home';
   paintHeader();
   const views = { home: homeV, fav: favV, add: addV, mine: mineV, ord: ordersV, msg: msgV, plan: planV, me: profV, adm: adminV, mod: modV };
   const fn = views[tab] || homeV;
 
+  const founderAlert = (() => {
+    if (!admin || tab === 'adm') return null;
+    const fMod = D.listings.filter(l => !isListingSafe(l)).length;
+    const fReq = D.requests.filter(m => m.status === 'pending').length;
+    const fJob = D.listings.filter(l => l.pendingApproval).length;
+    const fRep = D.reports.length;
+    const fOrd = D.orders.filter(o => o.isDropship && o.status === 'جديد').length;
+    const tot = fMod + fReq + fJob + fRep + fOrd;
+    if (!tot) return null;
+    const parts = [];
+    if (fMod) parts.push(`🚨 ${fMod} مخالفة`);
+    if (fOrd) parts.push(`📦 ${fOrd} طلب جديد`);
+    if (fReq) parts.push(`⭐ ${fReq} اشتراك`);
+    if (fJob) parts.push(`💼 ${fJob} وظيفة`);
+    if (fRep) parts.push(`🚩 ${fRep} بلاغ`);
+    return h('div', { cls: 'card row sp wrap', style: 'background:#fef2f2;border-color:var(--dn);margin-bottom:10px' },
+      h('b', { style: 'color:var(--dn);font-size:12.5px' }, '🔔 تنبيه المنشئ: ' + parts.join(' • ')),
+      h('button', { cls: 'btn d', style: 'padding:5px 10px;font-size:12px', on: { click: () => { atab = fMod ? 'modq' : fOrd ? 'dord' : fReq ? 'req' : fJob ? 'jobs' : 'rep'; tab = 'adm'; render(); } } }, 'عرض الآن')
+    );
+  })();
+
   const app = $('#app');
   app.replaceChildren(...[
+    founderAlert,
     fn(),
     h('div', { cls: 'foot' },
       '© 2026 لُقطة – سوق العراق الذكي • ',
@@ -2921,6 +3133,7 @@ function render(keepFocus = 0) {
     ),
     modal && modal.k === 'auth' && authModal(),
     modal && modal.k === 'det' && detailModal(modal.l),
+    modal && modal.k === 'ban' && banChoiceModal(modal.l, modal.repId),
     modal && modal.k === 'privacy' && privacyModal(),
     modal && modal.k === 'pwa' && pwaModal()
   ].filter(Boolean));
