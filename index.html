@@ -726,23 +726,15 @@ async function syncTelegramBot(silent = false) {
           const best = m.photo[m.photo.length - 1];
           const url = await tgFileUrl(token, best.file_id, true);
           if (url) { media.push({ u: url, v: false }); imgCount++; }
-        } else if (m.video) {
-          const url = await tgFileUrl(token, m.video.file_id, false);
-          if (url) { media.push({ u: url, v: true }); imgCount++; }
-        } else if (m.document && m.document.mime_type) {
-          if (m.document.mime_type.startsWith('image/')) {
-            const url = await tgFileUrl(token, m.document.file_id, true);
-            if (url) { media.push({ u: url, v: false }); imgCount++; }
-          } else if (m.document.mime_type.startsWith('video/')) {
-            const url = await tgFileUrl(token, m.document.file_id, false);
-            if (url) { media.push({ u: url, v: true }); imgCount++; }
-          }
+        } else if (m.document && m.document.mime_type && m.document.mime_type.startsWith('image/')) {
+          const url = await tgFileUrl(token, m.document.file_id, true);
+          if (url) { media.push({ u: url, v: false }); imgCount++; }
         }
       }
 
       const caption = msgs.map(m => m.caption || m.text || '').find(Boolean) || '';
       if (!caption.trim()) {
-        // أولاً: تُحفظ الصور/الفيديوهات المرسلة بدون نص ليتم ربطها بالمنشور النصي التالي مباشرة
+        // أولاً: تُحفظ الصورهات المرسلة بدون نص ليتم ربطها بالمنشور النصي التالي مباشرة
         if (media.length) pendingTgMedia.push(...media);
         continue;
       }
@@ -828,14 +820,14 @@ async function syncTelegramBot(silent = false) {
       localStorage.setItem('lq_tg_seen', JSON.stringify(seenMsgs));
       localStorage.setItem('lq_tg_pend', JSON.stringify(pendingTgMedia));
     } catch (e) {}
-    tgStatus = `✅ آخِر فحص: ${updates.length} رسالة • ${imgCount} صورة/فيديو • +${added} منتج جديد • ${updated} محدّث`;
+    tgStatus = `✅ آخِر فحص: ${updates.length} رسالة • ${imgCount} صورة • +${added} منتج جديد • ${updated} محدّث`;
     if (added || updated || removed) {
       LS.p('listings', D.listings);
       coin();
     }
-    if (!silent) { toast(`تلغرام: +${added} جديد، ${updated} محدّث، ${imgCount} صورة/فيديو ✓`); render(); }
+    if (!silent) { toast(`تلغرام: +${added} جديد، ${updated} محدّث، ${imgCount} صورة ✓`); render(); }
   } catch (err) {
-    if (!silent) toast('تعذّر الاتصال ببوت التلغرام: تأكد من الإنترنت والتوكن');
+    tgStatus = '❌ تعذّر الاتصال بسيرفر التلغرام (في العراق شغّل VPN لحظة المزامنة فقط ثم أغلقه)'; if (!silent) { toast(tgStatus); render(); }
   }
 }
 
@@ -1097,13 +1089,8 @@ async function pickMedia(arr, files, cb) {
     if (!isVid && !isImg) continue;
 
     if (isVid) {
-      if (arr.some(m => m.v)) { toast('مسموح بفيديو واحد فقط لكل إعلان'); continue; }
-      if (f.size > 25e6) { toast('حجم الفيديو كبير جداً (الحد 25MB): ' + f.name); continue; }
-      try {
-        const u = f.size <= 3e6 ? await readFileAsDataURL(f) : URL.createObjectURL(f);
-        arr.push({ u, v: true });
-        added++;
-      } catch (e) { toast('تعذّر تحميل الفيديو: ' + f.name); }
+      toast('الصور فقط مسموحة (تم إلغاء الفيديو)');
+      continue;
     } else {
       if (arr.filter(m => !m.v).length >= 9) { toast('الحد الأقصى 9 صور لكل إعلان'); break; }
       if (f.size > 15e6) { toast('حجم الصورة كبير جداً: ' + f.name); continue; }
@@ -1224,6 +1211,32 @@ async function unlockFounder() {
 }
 
 /* ---------- Header & Bottom Nav ---------- */
+function isInstalledApp() {
+  try {
+    return window.matchMedia('(display-mode: standalone)').matches ||
+      window.matchMedia('(display-mode: fullscreen)').matches ||
+      window.navigator.standalone === true ||
+      (document.referrer && document.referrer.includes('android-app://'));
+  } catch (e) { return false; }
+}
+
+async function shareApp() {
+  const shareUrl = 'https://sd2005abdallh-lab.github.io/luqta/';
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: 'لُقطة – سوق العراق الذكي',
+        text: 'تسوّق وانشر إعلاناتك مجاناً في تطبيق لُقطة',
+        url: shareUrl
+      });
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+  }
+  copyText(shareUrl, 'تم نسخ رابط التطبيق للمشاركة ✓');
+}
+
 function paintHeader() {
   const hd = $('#hd');
   const p = me ? prof(me) : {};
@@ -1256,9 +1269,9 @@ function paintHeader() {
         }
       }, theme === 'dark' ? '☀️' : '🌙'),
       h('button', {
-        cls: 'hb amb', title: 'تنزيل التطبيق',
-        on: { click: () => { modal = { k: 'pwa' }; render(); } }
-      }, '📲 التطبيق'),
+        cls: 'hb amb', title: isInstalledApp() ? 'مشاركة التطبيق' : 'تنزيل التطبيق',
+        on: { click: () => { if (isInstalledApp()) shareApp(); else { modal = { k: 'pwa' }; render(); } } }
+      }, isInstalledApp() ? '📤 مشاركة' : '📲 التطبيق'),
       h('button', {
         cls: 'hb', on: { click: () => { if (!me) return openAuth('login'); otab = 'sell'; tab = 'ord'; modal = null; render(); } }
       }, '🔔', nb > 0 && h('i', { cls: 'bg', style: 'display:flex' }, nb)),
@@ -1392,7 +1405,7 @@ function homeV() {
         h('p', {}, `للمستخدم العادي: ${USER_MONTH} إعلانات شهرياً (يمكنك حذفها والنشر بدلها). للتاجر المميز: ${MERCH_DAY} منتجاً يومياً تبقى دائمة باشتراك ${fmt(SUB_PRICE)} شهرياً.`)
       ),
       h('div', { cls: 'row wrap' },
-        h('button', { cls: 'btn am', on: { click: () => { modal = { k: 'pwa' }; render(); } } }, '📲 تنزيل التطبيق'),
+        h('button', { cls: 'btn am', on: { click: () => { if (isInstalledApp()) shareApp(); else { modal = { k: 'pwa' }; render(); } } } }, isInstalledApp() ? '📤 مشاركة التطبيق' : '📲 تنزيل التطبيق'),
         h('button', { cls: 'btn s', on: { click: () => { ding(); toast('🔔 تم اختبار صوت الإشعارات'); } } }, '🔔 تجربة الصوت')
       )
     ),
@@ -1491,11 +1504,11 @@ function addV() {
       h('label', {}, 'المحافظة'), v.city,
       h('label', {}, 'الوصف'), v.desc,
       h('label', {}, 'طرق الدفع المقبولة'), pk,
-      h('label', {}, '📷 الصور والفيديو (حتى 9 صور وفيديو واحد)'),
+      h('label', {}, '📷 صور المنتج (حتى 9 صور)'),
       h('label', { cls: 'card', style: 'border:2px dashed var(--pr);text-align:center;cursor:pointer;margin:6px 0;background:var(--bg)' },
-        '📎 اضغط هنا لاختيار الصور أو الفيديو من جهازك',
+        '📎 اضغط هنا لاختيار الصور من جهازك',
         h('input', {
-          type: 'file', accept: 'image/*,video/*', multiple: true, style: 'display:none',
+          type: 'file', accept: 'image/*', multiple: true, style: 'display:none',
           on: { change: e => { pickMedia(pend, e.target.files, showPrev); e.target.value = ''; } }
         })
       ),
@@ -1744,8 +1757,8 @@ function adminV() {
 
     body = h('div', {},
       h('div', { cls: 'card', style: 'border-color:#0284c7' },
-        h('b', {}, '✈️ ربط بوت التلغرام (ينشر الصور والفيديوهات والسعر كما هو)'),
-        h('div', { cls: 'mu', style: 'margin:4px 0 8px' }, 'أرسل للبوت في تلغرام الصور/الفيديو أولاً، ثم أرسل بعدها رسالة النص بالترتيب التالي (أو أرفقها معاً)، وسيُعرض السعر كما هو وتوصيل 5,000 د.ع، مع إخفاء اسم المنصة عن الزبائن وإظهاره لك فقط:'),
+        h('b', {}, '✈️ ربط بوت التلغرام (ينشر الصور والسعر كما هو)'),
+        h('div', { cls: 'mu', style: 'margin:4px 0 8px' }, 'أرسل للبوت في تلغرام الصور أولاً، ثم أرسل بعدها رسالة النص بالترتيب التالي (أو أرفقها معاً)، وسيُعرض السعر كما هو وتوصيل 5,000 د.ع، مع إخفاء اسم المنصة عن الزبائن وإظهاره لك فقط:'),
         h('pre', { style: 'background:var(--bg);padding:8px 10px;border-radius:10px;font-size:11.5px;margin:0 0 8px;overflow:auto;direction:rtl' }, 'ساعة ذكية الترا\nالسعر: 25000\nالمنصة: فدشي\nوصف المنتج هنا...'),
         (() => {
           const tkInp = h('input', { type: 'password', placeholder: 'أدخل Token البوت من @BotFather', value: tgToken });
@@ -1937,7 +1950,7 @@ function adminV() {
         h('label', {}, '🔗 رابط الصورة الأصلية من المنصة (اختياري)'),
         h('input', { placeholder: 'https://... الصق رابط صورة المنتج الأصلية هنا', value: customDrop.imgUrl, on: { input: e => { customDrop.imgUrl = e.target.value; } } }),
         h('label', {}, 'أو ارفع صور المنتج (من المعرض)'),
-        h('input', { type: 'file', accept: 'image/*,video/*', multiple: true, on: { change: e => { pickMedia(customDrop.media, e.target.files, showCPrev); e.target.value = ''; } } }),
+        h('input', { type: 'file', accept: 'image/*', multiple: true, on: { change: e => { pickMedia(customDrop.media, e.target.files, showCPrev); e.target.value = ''; } } }),
         prev,
         h('button', {
           cls: 'btn b', style: 'width:100%;margin-top:10px',
@@ -2599,7 +2612,7 @@ function render(keepFocus = 0) {
       '© 2026 لُقطة – سوق العراق الذكي • ',
       h('button', { on: { click: () => { modal = { k: 'privacy' }; render(); } } }, 'سياسة الخصوصية والشروط'),
       '•',
-      h('button', { on: { click: () => { modal = { k: 'pwa' }; render(); } } }, 'تنزيل التطبيق'),
+      h('button', { on: { click: () => { if (isInstalledApp()) shareApp(); else { modal = { k: 'pwa' }; render(); } } } }, isInstalledApp() ? 'مشاركة التطبيق' : 'تنزيل التطبيق'),
       '•',
       h('a', { href: `https://wa.me/${FOUNDER_WA}`, target: '_blank', rel: 'noopener' }, 'الدعم الفني واتساب')
     ),
