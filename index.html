@@ -492,6 +492,14 @@ const coin = marketChime;
 const ding = marketChime;
 
 /* ---------- Helpers ---------- */
+function stripPlatformText(txt) {
+  if (!txt) return '';
+  let s = String(txt);
+  s = s.replace(/(?:المنص[ةه]|المصدر|التطبيق)\s*[:：]?\s*(?:فدشي|المشتري|مبيعاتي|موجود|طموح|بيجات|تاج\s*العراق|Fedshi|Al-Moshtari|\+?Tomoh)/gi, '');
+  s = s.split('\n').filter(ln => !/^\s*(?:المنص[ةه]|المصدر)\s*[:：]/i.test(ln)).join('\n');
+  return s.replace(/\n{3,}/g, '\n\n').replace(/ {2,}/g, ' ').trim();
+}
+const safeDesc = l => admin ? (l.desc || '') : stripPlatformText(l.desc || '');
 const prof = id => D.profiles.find(p => p.id === id) || D.accounts.find(a => a.id === id) || {};
 const isFounderUser = id => {
   const a = D.accounts.find(x => x.id === id);
@@ -775,7 +783,7 @@ async function syncTelegramBot(silent = false) {
           const pVal = parseTgPrice(ln);
           if (pVal > 0) { exactPrice = pVal; continue; }
         }
-        if (/(المنصة|المصدر|التطبيق)/i.test(ln)) {
+        if (/^\s*(المنص[ةه]|المصدر|التطبيق)\s*[:：]/i.test(ln) && ln.length < 40) {
           platName = detectPlatformName(ln);
           continue;
         }
@@ -789,7 +797,7 @@ async function syncTelegramBot(silent = false) {
         if (allMedia.length) existing.media = allMedia;
         existing.price = exactPrice;
         existing.wholesale = exactPrice;
-        existing.desc = descLines.join('\n') || existing.desc;
+        existing.desc = stripPlatformText(descLines.join('\n')) || stripPlatformText(existing.desc);
         await st.set('listings', existing.id, existing);
         updated++;
       } else {
@@ -810,7 +818,7 @@ async function syncTelegramBot(silent = false) {
           sourcePlatform: platName,
           baghdadShip: 5000,
           provShip: 5000,
-          desc: descLines.join('\n'),
+          desc: stripPlatformText(descLines.join('\n')),
           pays: ['cod'],
           type: 'merchant',
           created: now(),
@@ -1396,7 +1404,7 @@ function cardNew(l) {
 
 function homeV() {
   let ls = D.listings.filter(alive).filter(l =>
-    (l.title + ' ' + (l.desc || '') + ' ' + (l.city || '') + ' ' + (prof(l.owner).name || '')).includes(q) &&
+    (l.title + ' ' + safeDesc(l) + ' ' + (l.city || '') + ' ' + (prof(l.owner).name || '')).includes(q) &&
     (!cat || l.cat === cat) &&
     (!sub || l.sub === sub) &&
     (!city || l.city === city) &&
@@ -2220,7 +2228,7 @@ function adminV() {
             h('span', { cls: 'bd am' }, 'قيد المراجعة')
           ),
           h('div', { cls: 'mu', style: 'margin:4px 0' }, `المعلن: ${nm(l.owner)} (${prof(l.owner).phone || '—'}) • 📍 ${l.city} • ${l.price ? 'الراتب: ' + fmt(l.price) : 'الراتب حسب الاتفاق'}`),
-          l.desc && h('p', { style: 'font-size:12.5px;margin:6px 0' }, l.desc),
+          safeDesc(l) && h('p', { style: 'font-size:12.5px;margin:6px 0' }, safeDesc(l)),
           h('div', { cls: 'row wrap', style: 'margin-top:8px' },
             h('button', {
               cls: 'btn', on: {
@@ -2361,7 +2369,7 @@ function modV() {
         h('div', { cls: 'card' },
           h('b', {}, l.title),
           h('div', { cls: 'mu', style: 'margin:4px 0' }, `المعلن: ${nm(l.owner)} (${prof(l.owner).phone || '—'}) • 📍 ${l.city} • ${l.price ? 'الراتب: ' + fmt(l.price) : 'حسب الاتفاق'}`),
-          l.desc && h('p', { style: 'font-size:12.5px;margin:6px 0' }, l.desc),
+          safeDesc(l) && h('p', { style: 'font-size:12.5px;margin:6px 0' }, safeDesc(l)),
           h('div', { cls: 'row wrap', style: 'margin-top:8px' },
             h('button', { cls: 'btn', on: { click: async () => { const { id, ...r } = l; await st.set('listings', id, { ...r, pendingApproval: false }); coin(); toast('تمت الموافقة ونشر الوظيفة ✓'); } } }, '✅ موافقة ونشر'),
             h('button', { cls: 'btn d', on: { click: async () => { await st.del('listings', l.id); toast('تم رفض وحذف الوظيفة'); } } }, '❌ رفض وحذف')
@@ -2455,7 +2463,7 @@ function detailModal(l) {
           }
         })
       ),
-      l.desc && h('p', { style: 'font-size:13px;line-height:1.7;margin:8px 0' }, l.desc),
+      safeDesc(l) && h('p', { style: 'font-size:13px;line-height:1.7;margin:8px 0' }, safeDesc(l)),
       h('div', { cls: 'card' },
         h('b', {}, sp.name || 'البائع'), ' ', m && h('span', { cls: 'bd ok' }, 'تاجر موثوق ✓'),
         h('div', { cls: 'mu' }, l.exp ? 'ينتهي الإعلان: ' + new Date(l.exp).toLocaleDateString('ar-IQ') : 'منتج دائم')
