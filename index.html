@@ -636,7 +636,12 @@ const sellerRating = ownerId => {
   const myRow = me ? rs.find(s => s.rater === me) : null;
   return { avg, count, myStars: myRow ? Number(myRow.stars) : 0 };
 };
-let minP = '', maxP = '', merchOnly = false;
+let minP = '', maxP = '', merchOnly = false, discOnly = false;
+const effPrice = l => {
+  const p = Number(l && l.price) || 0;
+  const d = Math.min(95, Math.max(0, Number(l && l.discount) || 0));
+  return (d > 0 && p > 0) ? Math.round(p * (100 - d) / 100) : p;
+};
 const unread = () => {
   if (!me) return 0;
   try { return D.messages.filter(x => x.to === me && x.t > (+localStorage.getItem('lq_ms_' + me) || 0)).length; }
@@ -1316,6 +1321,7 @@ async function publish(f) {
         ...rest,
         title: f.title.trim(),
         price: Math.max(0, +f.price || 0),
+        discount: isJob ? 0 : Math.min(95, Math.max(0, parseInt(f.discount, 10) || 0)),
         qty: Math.max(1, parseInt(f.qty, 10) || 1),
         cond: isJob ? 'وظيفة' : (f.cond || 'جديد'),
         media: pend.slice(),
@@ -1352,6 +1358,7 @@ async function publish(f) {
     owner: me,
     title: f.title.trim(),
     price: Math.max(0, +f.price || 0),
+    discount: isJob ? 0 : Math.min(95, Math.max(0, parseInt(f.discount, 10) || 0)),
     qty: Math.max(1, parseInt(f.qty, 10) || 1),
     cond: isJob ? 'وظيفة' : (f.cond || 'جديد'),
     media: pend.slice(),
@@ -1577,6 +1584,7 @@ function cardNew(l) {
     h('div', { cls: 'pim', on: { click: () => { modal = { k: 'det', l }; trackView(l); render(); } } },
       m0 ? (m0.v ? h('video', { src: mu(m0), preload: 'metadata', muted: true, playsInline: true }) : h('img', { src: mu(m0), on: { error: e => { e.target.replaceWith(document.createTextNode(catIcon(l.cat))); } } })) : catIcon(l.cat),
       isM ? h('span', { cls: 'pb tr' }, 'تاجر موثوق') : h('span', { cls: 'pb am' }, `ينتهي خلال ${days} يوم`),
+      l.discount > 0 && l.price > 0 ? h('span', { cls: 'pb', style: 'top:8px;right:8px;background:var(--dn)' }, `🔥 خصم ${l.discount}%`) : null,
       l.qty ? h('span', { cls: 'pb', style: 'bottom:8px;right:8px;background:rgba(15,27,45,.82)' }, 'الكمية: ' + l.qty) : null,
       ms.some(x => x.v) ? h('span', { cls: 'pb', style: 'bottom:8px;left:8px;background:rgba(15,27,45,.82)' }, '🎥 فيديو') : null,
       h('button', {
@@ -1594,7 +1602,9 @@ function cardNew(l) {
     h('div', { cls: 'pin' },
       h('div', {},
         h('div', { cls: 'pt' }, l.title),
-        h('div', { cls: 'pp' }, l.price > 0 ? fmt(l.price) : 'الراتب حسب الاتفاق'),
+        h('div', { cls: 'pp' },
+          l.price > 0 ? (l.discount > 0 ? h('span', {}, fmt(effPrice(l)), ' ', h('span', { style: 'text-decoration:line-through;color:var(--mu);font-size:11.5px;font-weight:400' }, fmt(l.price))) : fmt(l.price)) : 'الراتب حسب الاتفاق'
+        ),
         h('div', { cls: 'row sp mu', style: 'margin-bottom:8px' },
           h('span', { style: 'display:inline-flex;align-items:center;gap:4px' }, sp.avatar && h('img', { src: sp.avatar, style: 'width:16px;height:16px;border-radius:50%;object-fit:cover' }), '📍 ' + l.city + (sp.name ? ' • ' + sp.name.split(' ')[0] : '') + ' • ' + (l.cond || 'جديد') + (l.isDropship && admin ? ' • 📦 ' + l.sourcePlatform : '')),
           h('span', {}, (sellerRating(l.owner).count ? `⭐ ${sellerRating(l.owner).avg} • ` : '') + lstat(l).views + ' 👁')
@@ -1627,11 +1637,12 @@ function homeV() {
     (!sub || l.sub === sub) &&
     (!city || l.city === city) &&
     (!condF || (l.cond || 'جديد') === condF) &&
-    (!minP || (l.price || 0) >= +minP) &&
-    (!maxP || (l.price || 0) <= +maxP) &&
-    (!merchOnly || l.type === 'merchant')
+    (!minP || effPrice(l) >= +minP) &&
+    (!maxP || effPrice(l) <= +maxP) &&
+    (!merchOnly || l.type === 'merchant') &&
+    (!discOnly || (l.discount > 0 && l.price > 0))
   );
-  ls = ls.sort((a, b) => ((b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)) || (sortK === 'lo' ? a.price - b.price : sortK === 'hi' ? b.price - a.price : b.created - a.created));
+  ls = ls.sort((a, b) => ((b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)) || (sortK === 'lo' ? effPrice(a) - effPrice(b) : sortK === 'hi' ? effPrice(b) - effPrice(a) : b.created - a.created));
 
   return h('div', {},
     h('div', { cls: 'hero' },
@@ -1674,12 +1685,16 @@ function homeV() {
       h('input', { type: 'number', placeholder: 'السعر من (د.ع)', value: minP, style: 'flex:1;min-width:110px;padding:7px 10px;font-size:12px', on: { change: e => { minP = e.target.value; render(); } } }),
       h('input', { type: 'number', placeholder: 'السعر إلى (د.ع)', value: maxP, style: 'flex:1;min-width:110px;padding:7px 10px;font-size:12px', on: { change: e => { maxP = e.target.value; render(); } } }),
       h('button', {
+        cls: 'chip' + (discOnly ? ' on' : ''), type: 'button',
+        on: { click: () => { discOnly = !discOnly; render(); } }
+      }, '🔥 العروض والخصومات'),
+      h('button', {
         cls: 'chip' + (merchOnly ? ' on' : ''), type: 'button',
         on: { click: () => { merchOnly = !merchOnly; render(); } }
       }, '⭐ تجار موثوقين فقط'),
-      (minP || maxP || merchOnly) && h('button', {
+      (minP || maxP || merchOnly || discOnly) && h('button', {
         cls: 'chip', type: 'button',
-        on: { click: () => { minP = ''; maxP = ''; merchOnly = false; render(); } }
+        on: { click: () => { minP = ''; maxP = ''; merchOnly = false; discOnly = false; render(); } }
       }, '✕ مسح الفلتر')
     ),
     ls.length ? h('div', { cls: 'grid' }, ls.map(cardNew)) : h('div', { cls: 'empty' }, 'لا توجد منتجات مطابقة حالياً.')
@@ -1752,6 +1767,24 @@ function addV() {
         f('price', 'السعر أو الراتب (د.ع)', 'number', '0 للوظائف حسب الاتفاق', ed ? String(ed.price || 0) : ''),
         f('qty', 'الكمية المتوفرة', 'number', '1', ed ? String(ed.qty || 1) : '')
       ),
+      (() => {
+        const discPreview = h('div', { cls: 'mu', style: 'color:var(--pr);font-weight:700;margin-top:4px' });
+        const updDisc = () => {
+          const pVal = Math.max(0, +v.price.value || 0);
+          const dVal = Math.min(95, Math.max(0, parseInt(v.discount.value, 10) || 0));
+          if (dVal > 0 && pVal > 0) {
+            const after = Math.round(pVal * (100 - dVal) / 100);
+            discPreview.textContent = `🔥 السعر بعد خصم ${dVal}%: ${fmt(after)} (بدلاً من ${fmt(pVal)})`;
+          } else {
+            discPreview.textContent = '';
+          }
+        };
+        const box = f('discount', '🔥 نسبة الخصم % (اختياري)', 'number', 'مثال: 20 لخصم 20% (اتركه فارغاً بدون خصم)', (ed && ed.discount) ? String(ed.discount) : '');
+        v.price.addEventListener('input', updDisc);
+        v.discount.addEventListener('input', updDisc);
+        updDisc();
+        return h('div', {}, box, discPreview);
+      })(),
       h('label', {}, 'حالة المنتج'),
       h('div', { cls: 'tabs2', style: 'margin-bottom:4px' }, bNew, bUsed),
       h('div', { cls: 'g2' },
@@ -2802,10 +2835,11 @@ function detailModal(l) {
   const calcShip = ct => 5000;
   const updateShip = () => {
     const sh = calcShip(shipCity);
+    const ep = effPrice(l);
     totalTxt.replaceChildren(
-      h('div', { cls: 'row sp' }, h('span', {}, 'سعر المنتج:'), h('b', {}, fmt(l.price))),
+      h('div', { cls: 'row sp' }, h('span', {}, 'سعر المنتج:'), h('b', {}, fmt(ep))),
       h('div', { cls: 'row sp' }, h('span', {}, `التوصيل (${shipCity}):`), h('b', {}, fmt(sh))),
-      h('div', { cls: 'row sp', style: 'margin-top:4px;border-top:1px solid var(--bd);padding-top:4px' }, h('b', {}, 'المجموع الكلي:'), h('b', { style: 'color:var(--pr);font-size:16px' }, fmt(l.price + sh)))
+      h('div', { cls: 'row sp', style: 'margin-top:4px;border-top:1px solid var(--bd);padding-top:4px' }, h('b', {}, 'المجموع الكلي:'), h('b', { style: 'color:var(--pr);font-size:16px' }, fmt(ep + sh)))
     );
   };
   if (l.isDropship) updateShip();
@@ -2815,7 +2849,11 @@ function detailModal(l) {
       h('div', { cls: 'row sp' }, h('h3', { style: 'margin:0' }, l.title), h('button', { cls: 'btn s', on: { click: () => { modal = null; render(); } } }, '✕')),
       mediaList.length ? h('div', { cls: 'gal-wrap' }, mainBox, mediaList.length > 1 && thumbsBox) : h('div', { style: 'font-size:64px;text-align:center;padding:20px' }, catIcon(l.cat)),
       h('div', { cls: 'row sp wrap', style: 'margin:6px 0' },
-        h('div', { cls: 'pp', style: 'font-size:20px' }, fmt(l.price)),
+        h('div', { cls: 'pp', style: 'font-size:20px' },
+          l.discount > 0 && l.price > 0
+            ? h('span', {}, fmt(effPrice(l)), ' ', h('span', { style: 'text-decoration:line-through;color:var(--mu);font-size:13px;font-weight:400' }, fmt(l.price)), ' ', h('span', { cls: 'bd', style: 'background:var(--dn)' }, `🔥 خصم ${l.discount}%`))
+            : fmt(l.price)
+        ),
         h('div', { cls: 'row' },
           h('span', { cls: 'bd' }, l.cond || 'جديد'),
           l.isDropship && h('span', { cls: 'bd', style: 'background:#0284c7' }, admin ? ('📦 المصدر: ' + l.sourcePlatform) : '🚚 توصيل سريع')
@@ -2911,7 +2949,7 @@ function detailModal(l) {
                 return toast('أكمل الاسم والهاتف والعنوان لإتمام الطلب');
               }
               const sh = calcShip(shipCity);
-              const tot = l.price + sh;
+              const ep = effPrice(l); const tot = ep + sh;
               const newQty = Math.max(0, (l.qty || 1) - 1);
               if (newQty <= 0) {
                 await st.del('listings', l.id);
@@ -2921,7 +2959,7 @@ function detailModal(l) {
                 await st.set('listings', l.id, { ...restL, qty: newQty });
               }
               await st.set('orders', uid(), {
-                lid: l.id, title: l.title, price: l.price, ship: sh, total: tot,
+                lid: l.id, title: l.title, price: ep, ship: sh, total: tot,
                 wholesale: l.wholesale || 0, commission: l.commission || MIN_DROP_COMM,
                 seller: l.owner, buyer: me || 'guest', method: 'cod', status: 'جديد',
                 isDropship: true, sourcePlatform: l.sourcePlatform,
@@ -2929,7 +2967,7 @@ function detailModal(l) {
                 custCity: shipCity, custAddr: cAddr.value.trim(), t: now()
               });
               const refCode = 'LQ-' + l.id.slice(-4).toUpperCase();
-              const waText = `طلب جديد من تطبيق لُقطة 🛒\nرقم المرجع: ${refCode}\nالمنتج: ${l.title}\nسعر المنتج: ${fmt(l.price)}\nالتوصيل (${shipCity}): ${fmt(sh)}\nالمجموع الكلي: ${fmt(tot)}\n---\nاسم الزبون: ${cName.value.trim()}\nالهاتف: ${cPhone.value.trim()}\nالعنوان: ${shipCity} - ${cAddr.value.trim()}`;
+              const waText = `طلب جديد من تطبيق لُقطة 🛒\nرقم المرجع: ${refCode}\nالمنتج: ${l.title}\nسعر المنتج: ${fmt(ep)}\nالتوصيل (${shipCity}): ${fmt(sh)}\nالمجموع الكلي: ${fmt(tot)}\n---\nاسم الزبون: ${cName.value.trim()}\nالهاتف: ${cPhone.value.trim()}\nالعنوان: ${shipCity} - ${cAddr.value.trim()}`;
               window.open(`https://wa.me/${FOUNDER_WA}?text=${encodeURIComponent(waText)}`, '_blank', 'noopener');
               coin(); modal = null;
               toast('تم تسجيل الطلب وإرساله للمنشئ لتثبيته ✓');
@@ -2948,8 +2986,8 @@ function detailModal(l) {
             on: async () => {
               if (!me) return openAuth('login');
               if (l.owner === me) return toast('هذا إعلانك');
-              await st.set('orders', uid(), { lid: l.id, title: l.title, price: l.price, seller: l.owner, buyer: me, method: pm, status: 'جديد', t: now() });
-              await st.set('messages', uid(), { lid: l.id, title: l.title, from: me, to: l.owner, text: `مرحباً، قمت بطلب "${l.title}" بسعر ${fmt(l.price)} (${PAYS[pm]}).`, t: now() });
+              await st.set('orders', uid(), { lid: l.id, title: l.title, price: effPrice(l), seller: l.owner, buyer: me, method: pm, status: 'جديد', t: now() });
+              await st.set('messages', uid(), { lid: l.id, title: l.title, from: me, to: l.owner, text: `مرحباً، قمت بطلب "${l.title}" بسعر ${fmt(effPrice(l))} (${PAYS[pm]}).`, t: now() });
               coin();
               chat = { lid: l.id, title: l.title, other: l.owner };
               tab = 'msg'; modal = null;
@@ -2959,7 +2997,7 @@ function detailModal(l) {
           }, '🛒 اطلب وراسل بالتطبيق'),
           sp.phone && h('a', {
             cls: 'btn wa', style: 'flex:1', target: '_blank', rel: 'noopener',
-            href: `https://wa.me/${intl(sp.phone)}?text=${encodeURIComponent(`مرحباً، أود طلب منتجك من تطبيق لُقطة:\n${l.title}\nالسعر: ${fmt(l.price)}`)}`
+            href: `https://wa.me/${intl(sp.phone)}?text=${encodeURIComponent(`مرحباً، أود طلب منتجك من تطبيق لُقطة:\n${l.title}\nالسعر: ${fmt(effPrice(l))}`)}`
           }, '📲 اطلب عبر واتساب المعلن')
         )
       ),
