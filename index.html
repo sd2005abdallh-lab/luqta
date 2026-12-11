@@ -187,6 +187,9 @@ try {
     fbApp = firebase.apps && firebase.apps.length ? firebase.app() : firebase.initializeApp(FIREBASE_CONFIG);
     fbAuth = firebase.auth();
     fbDb = firebase.firestore();
+    if (fbDb && fbDb.enablePersistence) {
+      fbDb.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+    }
   }
 } catch (e) { console.warn('Firebase init error:', e); }
 
@@ -334,9 +337,54 @@ window.addEventListener('beforeinstallprompt', e => {
   deferredPrompt = e;
 });
 
+const IDB = (() => {
+  let dbP = null;
+  function open() {
+    if (dbP) return dbP;
+    if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+    dbP = new Promise(res => {
+      try {
+        const req = indexedDB.open('lq_cache_db', 1);
+        req.onupgradeneeded = e => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains('cols')) db.createObjectStore('cols');
+        };
+        req.onsuccess = e => res(e.target.result);
+        req.onerror = () => res(null);
+      } catch (e) { res(null); }
+    });
+    return dbP;
+  }
+  return {
+    async get(k) {
+      try {
+        const db = await open();
+        if (!db) return null;
+        return await new Promise(res => {
+          const tx = db.transaction('cols', 'readonly');
+          const rq = tx.objectStore('cols').get(k);
+          rq.onsuccess = () => res(rq.result || null);
+          rq.onerror = () => res(null);
+        });
+      } catch (e) { return null; }
+    },
+    async set(k, val) {
+      try {
+        const db = await open();
+        if (!db) return;
+        const tx = db.transaction('cols', 'readwrite');
+        tx.objectStore('cols').put(val, k);
+      } catch (e) {}
+    }
+  };
+})();
+
 const LS = {
   g(c) { try { return JSON.parse(localStorage.getItem('lq_' + c) || '[]'); } catch (e) { return []; } },
-  p(c, a) { try { localStorage.setItem('lq_' + c, JSON.stringify(a)); } catch (e) {} }
+  p(c, a) {
+    IDB.set(c, a);
+    try { localStorage.setItem('lq_' + c, JSON.stringify(a)); } catch (e) {}
+  }
 };
 
 function ensureFounderMeta() {
@@ -382,6 +430,13 @@ async function notifyUser(title, body) {
 const st = {
   sub(c) {
     D[c] = LS.g(c);
+    IDB.get(c).then(cached => {
+      if (!_initCols[c] && Array.isArray(cached) && cached.length >= (D[c] || []).length) {
+        D[c] = cached;
+        if (c === 'accounts' || c === 'profiles' || c === 'listings') ensureFounderMeta();
+        if (!modal && !(document.activeElement && ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))) render();
+      }
+    });
     if (fbDb) {
       try {
         fbDb.collection('lq_' + c).onSnapshot(snap => {
