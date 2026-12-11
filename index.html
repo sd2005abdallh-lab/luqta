@@ -171,7 +171,7 @@ const WEEK = 7 * DAY;
 const MONTH = 30 * DAY;
 const FOUNDER_WA = '9647806134010';
 const FOUNDER_PHONE = '07806134010';
-let CARD_NO = '6475630636';
+let CARD_NO = '';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyBtuSybX2pKkXc3yDVFz-iBXv26E9vWX4Y",
   authDomain: "luqta-iraq.firebaseapp.com",
@@ -2218,9 +2218,13 @@ function planV() {
         href: `https://wa.me/${FOUNDER_WA}?text=${encodeURIComponent('مرحباً، أرسلت طلب تفعيل باقة التاجر في لُقطة برقم حوالة: ' + (req.ref || ''))}`
       }, '💬 استفسار عبر واتساب: ' + FOUNDER_PHONE)
     ) : h('div', { cls: 'card' },
-      h('b', {}, '1️⃣ حوّل مبلغ الاشتراك أولاً قبل التفعيل'),
-      h('div', { cls: 'mu', style: 'margin:4px 0 8px' }, `حوّل ${fmt(price)} إلى بطاقة المنشئ (ماستر كارد / كي كارد): ${CARD_NO}`),
-      h('button', { cls: 'btn s', style: 'width:100%;margin-bottom:10px', on: { click: () => copyText(CARD_NO, 'تم نسخ رقم البطاقة ✓') } }, '📋 نسخ رقم البطاقة: ' + CARD_NO),
+      h('div', { cls: 'b' }, '1️⃣ اطلب بيانات التحويل عبر واتساب قبل التفعيل'),
+      h('div', { cls: 'mu', style: 'margin:4px 0 8px' }, `للاشتراك في باقة التاجر بقيمة ${fmt(price)}، تواصل معنا عبر واتساب لاستلام بيانات الدفع (ماستر كارد / كي كارد / زين كاش) بشكل خاص.`),
+      h('a', {
+        cls: 'btn s', style: 'width:100%;margin-bottom:10px;display:flex;justify-content:center;text-decoration:none',
+        href: `https://wa.me/${FOUNDER_WA}?text=${encodeURIComponent('مرحباً، أريد الاشتراك في باقة التاجر في تطبيق لُقطة بقيمة ' + fmt(price) + ' والحصول على بيانات التحويل.')}`,
+        target: '_blank', rel: 'noopener'
+      }, '💬 اطلب بيانات التحويل عبر واتساب'),
       h('label', {}, '2️⃣ رقم الحوالة / المرجع لتأكيد الدفع'),
       rf,
       h('button', { cls: 'btn', style: 'width:100%;margin-top:10px', on: { click: () => reqSub(rf.value) } }, '✅ تم التحويل، أرسل طلب التفعيل'),
