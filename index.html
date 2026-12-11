@@ -192,8 +192,9 @@ try {
 
 const CATS = [
   ['📱','هواتف'],['💻','إلكترونيات'],['🚗','سيارات'],['🏠','عقارات'],
-  ['🛋️','أثاث'],['👕','ملابس'],['🛠️','أدوات'],['🎮','ألعاب'],
-  ['💼','وظائف'],['🍔','أغذية'],['📦','أخرى']
+  ['🛋️','أثاث'],['👕','ملابس'],['💄','تجميل وعناية'],['👶','أطفال ومستلزمات'],
+  ['⚽','رياضة ولياقة'],['📚','كتب وقرطاسية'],['🐾','حيوانات وطيور'],['🔧','خدمات وصيانة'],
+  ['🛠️','أدوات'],['🎮','ألعاب'],['💼','وظائف'],['🍔','أغذية'],['📦','أخرى']
 ];
 const SUBS = {
   'هواتف':['آيفون','سامسونغ','هواوي وشاومي','أجهزة لوحية','أكسسوارات'],
@@ -202,11 +203,17 @@ const SUBS = {
   'عقارات':['بيوت','شقق','أراضي','محلات ومكاتب','إيجار'],
   'أثاث':['غرف نوم','صالونات','مطابخ','ديكور','أجهزة منزلية'],
   'ملابس':['رجالي','نسائي','أطفال','أحذية','حقائب وساعات'],
+  'تجميل وعناية':['عطور','مكياج','عناية بالبشرة','عناية بالشعر','إكسسوارات نسائية'],
+  'أطفال ومستلزمات':['ملابس أطفال','عربات وأسرّة','ألعاب تعليمية','مستلزمات رضاعة'],
+  'رياضة ولياقة':['معدات رياضية','ملابس وأحذية رياضية','دراجات هوائية','مكملات غذائية'],
+  'كتب وقرطاسية':['كتب ومجلات','قرطاسية ومكتبية','مستلزمات مدارس وجامعات'],
+  'حيوانات وطيور':['قطط وكلاب','طيور زينة','أسماك زينة','مستلزمات وأعلاف'],
+  'خدمات وصيانة':['صيانة منزلية','تصميم وبرمجة','نقل وتوصيل','دروس ودورات'],
   'أدوات':['عدد يدوية','كهربائية','مواد بناء','معدات ورش'],
   'ألعاب':['بلايستيشن','ألعاب أطفال','ألعاب لوحية'],
   'أغذية':['مواد غذائية','حلويات','منتجات منزلية'],
   'وظائف':['وظائف إدارية','مبيعات وتسويق','تقنية وبرمجة','حرف وأعمال يدوية','سائقين وتوصيل','أخرى'],
-  'أخرى':['كتب','عطور وتجميل','خدمات','متفرقات']
+  'أخرى':['تحف وهدايا','مستلزمات زراعية','متفرقات']
 };
 const CITIES = ['بغداد','البصرة','الموصل','أربيل','النجف','كربلاء','السليمانية','كركوك','الأنبار','ديالى','ذي قار','بابل','ميسان','واسط','صلاح الدين','دهوك','الديوانية','المثنى'];
 const PAYS = {
@@ -699,6 +706,16 @@ const unread = () => {
   try { return D.messages.filter(x => x.to === me && x.t > (+localStorage.getItem('lq_ms_' + me) || 0)).length; }
   catch (e) { return 0; }
 };
+
+
+function getContactPref(ownerId) {
+  const m = merch(ownerId);
+  if (!m || (!m.unlimited && !m.free)) return 'both';
+  const sp = prof(ownerId);
+  const pref = sp.contactPref || 'both';
+  if (pref === 'wa' && !sp.phone) return 'app';
+  return pref;
+}
 
 function quota() {
   if (!me) return { left: 0, txt: 'سجّل الدخول أولاً لنشر إعلاناتك', type: 'guest' };
@@ -1811,19 +1828,30 @@ function cardNew(l) {
       ),
       h('div', { cls: 'row' },
         h('button', { cls: 'dkb', on: { click: () => { modal = { k: 'det', l }; trackView(l); render(); } } }, 'التفاصيل والطلب'),
-        h('button', {
-          cls: 'chb', title: 'مراسلة',
-          on: {
-            click: () => {
-              if (!me) return openAuth('login');
-              if (l.owner === me) return toast('هذا إعلانك');
-              trackClick(l);
-              chat = { lid: l.id, title: l.title, other: l.owner };
-              tab = 'msg';
-              render();
-            }
+        (() => {
+          const cp = getContactPref(l.owner);
+          if (cp === 'wa' && sp.phone) {
+            return h('a', {
+              cls: 'chb', title: 'مراسلة عبر واتساب', target: '_blank', rel: 'noopener',
+              style: 'display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:#25d366;color:#fff',
+              href: `https://wa.me/${intl(sp.phone)}?text=${encodeURIComponent(`مرحباً، أستفسر عن منتجك في تطبيق لُقطة: ${l.title}`)}`,
+              on: { click: () => trackClick(l) }
+            }, '📲');
           }
-        }, '💬')
+          return h('button', {
+            cls: 'chb', title: 'مراسلة',
+            on: {
+              click: () => {
+                if (!me) return openAuth('login');
+                if (l.owner === me) return toast('هذا إعلانك');
+                trackClick(l);
+                chat = { lid: l.id, title: l.title, other: l.owner };
+                tab = 'msg';
+                render();
+              }
+            }
+          }, '💬');
+        })()
       )
     )
   );
@@ -2244,6 +2272,9 @@ function profV() {
   );
   const f = (k, l) => h('div', {}, h('label', {}, l), v[k] = h('input', { value: p[k] || '' }));
   v.city = h('select', {}, CITIES.map(c => h('option', { selected: p.city === c }, c)));
+  const myMerch = merch(me);
+  const isPermFree = myMerch && (myMerch.unlimited || myMerch.free);
+  let myContactPref = p.contactPref || 'both';
 
   return h('div', {},
     h('h3', {}, '👤 حسابي والإعدادات'),
@@ -2276,15 +2307,25 @@ function profV() {
       f('name', 'الاسم أو اسم المتجر'),
       f('phone', 'رقم الهاتف (واتساب)'),
       h('label', {}, 'المحافظة'), v.city,
+      isPermFree && h('div', { cls: 'card', style: 'background:var(--pr2);border-color:transparent;margin-top:10px' },
+        h('label', { style: 'margin-top:0;color:var(--pr)' }, '🌟 ميزة العضوية المجانية الدائمة — كيف يراسلك المشترون؟'),
+        h('select', {
+          on: { change: e => { myContactPref = e.target.value; } }
+        }, [
+          ['both', '📲💬 كلاهما (واتساب أو داخل التطبيق)'],
+          ['wa', '📲 عبر الواتساب فقط'],
+          ['app', '💬 عبر المراسلة داخل التطبيق فقط']
+        ].map(([k, l]) => h('option', { value: k, selected: myContactPref === k }, l)))
+      ),
       h('div', { cls: 'row wrap', style: 'margin-top:12px' },
         h('button', {
           cls: 'btn', on: {
             click: async () => {
               const nmV = v.name.value.trim();
               if (hasBlockedSexualContent(nmV)) return toast('🚫 الاسم غير مناسب، يرجى اختيار اسم لائق');
-              await st.set('profiles', me, { name: nmV, phone: v.phone.value.trim(), city: v.city.value, avatar: myAv });
+              await st.set('profiles', me, { name: nmV, phone: v.phone.value.trim(), city: v.city.value, avatar: myAv, contactPref: myContactPref });
               const acc = D.accounts.find(a => a.id === me);
-              if (acc) await st.set('accounts', me, { ...acc, name: nmV, phone: v.phone.value.trim(), city: v.city.value, avatar: myAv });
+              if (acc) await st.set('accounts', me, { ...acc, name: nmV, phone: v.phone.value.trim(), city: v.city.value, avatar: myAv, contactPref: myContactPref });
               toast('تم حفظ البيانات ✓');
               render();
             }
@@ -3224,26 +3265,31 @@ function detailModal(l) {
           )
         );
       })(),
-      // التواصل المباشر مع المعلن (داخل التطبيق أو واتساب)
-      h('div', { cls: 'row wrap', style: 'margin:8px 0' },
-        h('button', {
-          cls: 'btn', style: 'flex:1',
-          on: {
-            click: () => {
-              if (!me) return openAuth('login');
-              if (l.owner === me) return toast('هذا إعلانك');
-              trackClick(l);
-              chat = { lid: l.id, title: l.title, other: l.owner };
-              tab = 'msg'; modal = null; render();
+      // التواصل المباشر مع المعلن (حسب اختيار أصحاب العضوية المجانية الدائمة: واتساب أو التطبيق أو كلاهما)
+      (() => {
+        const cp = getContactPref(l.owner);
+        const showApp = cp === 'both' || cp === 'app' || !sp.phone;
+        const showWa = (cp === 'both' || cp === 'wa') && sp.phone;
+        return h('div', { cls: 'row wrap', style: 'margin:8px 0' },
+          showApp && h('button', {
+            cls: 'btn', style: 'flex:1',
+            on: {
+              click: () => {
+                if (!me) return openAuth('login');
+                if (l.owner === me) return toast('هذا إعلانك');
+                trackClick(l);
+                chat = { lid: l.id, title: l.title, other: l.owner };
+                tab = 'msg'; modal = null; render();
+              }
             }
-          }
-        }, '💬 مراسلة المعلن بالتطبيق'),
-        sp.phone && h('a', {
-          cls: 'btn wa', style: 'flex:1', target: '_blank', rel: 'noopener',
-          href: `https://wa.me/${intl(sp.phone)}?text=${encodeURIComponent(`مرحباً، أستفسر عن منتجك في تطبيق لُقطة: ${l.title} (${fmt(l.price)})`)}`,
-          on: { click: () => trackClick(l) }
-        }, '📲 مراسلة عبر واتساب')
-      ),
+          }, '💬 مراسلة المعلن بالتطبيق'),
+          showWa && h('a', {
+            cls: 'btn wa', style: 'flex:1', target: '_blank', rel: 'noopener',
+            href: `https://wa.me/${intl(sp.phone)}?text=${encodeURIComponent(`مرحباً، أستفسر عن منتجك في تطبيق لُقطة: ${l.title} (${fmt(l.price)})`)}`,
+            on: { click: () => trackClick(l) }
+          }, '📲 مراسلة عبر واتساب')
+        );
+      })(),
 
       // قسم الطلب
       l.isDropship ? h('div', { cls: 'card' },
@@ -3293,26 +3339,31 @@ function detailModal(l) {
         h('div', { cls: 'ck' }, (l.pays || ['cod']).map((k, i) =>
           h('label', {}, h('input', { type: 'radio', name: 'pm', checked: !i, on: { change: () => { pm = k; } } }), PAYS[k])
         )),
-        h('div', { cls: 'row wrap', style: 'margin-top:10px' },
-          h('button', {
-            cls: 'btn', style: 'flex:1',
-            on: async () => {
-              if (!me) return openAuth('login');
-              if (l.owner === me) return toast('هذا إعلانك');
-              await st.set('orders', uid(), { lid: l.id, title: l.title, price: effPrice(l), seller: l.owner, buyer: me, method: pm, status: 'جديد', t: now() });
-              await st.set('messages', uid(), { lid: l.id, title: l.title, from: me, to: l.owner, text: `مرحباً، قمت بطلب "${l.title}" بسعر ${fmt(effPrice(l))} (${PAYS[pm]}).`, t: now() });
-              coin();
-              chat = { lid: l.id, title: l.title, other: l.owner };
-              tab = 'msg'; modal = null;
-              toast('تم إرسال الطلب وفتح المحادثة مع المعلن ✓');
-              render();
-            }
-          }, '🛒 اطلب وراسل بالتطبيق'),
-          sp.phone && h('a', {
-            cls: 'btn wa', style: 'flex:1', target: '_blank', rel: 'noopener',
-            href: `https://wa.me/${intl(sp.phone)}?text=${encodeURIComponent(`مرحباً، أود طلب منتجك من تطبيق لُقطة:\n${l.title}\nالسعر: ${fmt(effPrice(l))}`)}`
-          }, '📲 اطلب عبر واتساب المعلن')
-        )
+        (() => {
+          const cp = getContactPref(l.owner);
+          const showApp = cp === 'both' || cp === 'app' || !sp.phone;
+          const showWa = (cp === 'both' || cp === 'wa') && sp.phone;
+          return h('div', { cls: 'row wrap', style: 'margin-top:10px' },
+            showApp && h('button', {
+              cls: 'btn', style: 'flex:1',
+              on: async () => {
+                if (!me) return openAuth('login');
+                if (l.owner === me) return toast('هذا إعلانك');
+                await st.set('orders', uid(), { lid: l.id, title: l.title, price: effPrice(l), seller: l.owner, buyer: me, method: pm, status: 'جديد', t: now() });
+                await st.set('messages', uid(), { lid: l.id, title: l.title, from: me, to: l.owner, text: `مرحباً، قمت بطلب "${l.title}" بسعر ${fmt(effPrice(l))} (${PAYS[pm]}).`, t: now() });
+                coin();
+                chat = { lid: l.id, title: l.title, other: l.owner };
+                tab = 'msg'; modal = null;
+                toast('تم إرسال الطلب وفتح المحادثة مع المعلن ✓');
+                render();
+              }
+            }, '🛒 اطلب وراسل بالتطبيق'),
+            showWa && h('a', {
+              cls: 'btn wa', style: 'flex:1', target: '_blank', rel: 'noopener',
+              href: `https://wa.me/${intl(sp.phone)}?text=${encodeURIComponent(`مرحباً، أود طلب منتجك من تطبيق لُقطة:\n${l.title}\nالسعر: ${fmt(effPrice(l))}`)}`
+            }, '📲 اطلب عبر واتساب المعلن')
+          );
+        })()
       ),
 
       h('button', {
