@@ -257,6 +257,165 @@ const SUBS = {
   'وظائف':['وظائف إدارية ومكتبية','مبيعات وتسويق','تقنية وبرمجة وتصميم','حرف وأعمال يدوية','سائقين وتوصيل','هندسة ومقاولات','تعليم وتدريس','أخرى'],
   'أخرى':['مقتنيات قديمة وتراث','جملة وتصفية مخزون','مستلزمات أمنية وحماية','متفرقات']
 };
+const SMART_CAT_RULES = {
+  'هواتف': ['ايفون','آيفون','iphone','سامسونغ','samsung','جالكسي','galaxy','هواوي','شاومي','xiaomi','redmi','ريدمي','poco','هونر','honor','اوبو','oppo','موبايل','هاتف','تلفون','جوال','ايباد','آيباد','ipad','تابلت','شاحن','كيبل','كفر','حماية شاشة','تايب سي','usb-c','otg'],
+  'إلكترونيات': ['لابتوب','حاسبة','حاسوب','laptop','macbook','ماك بوك','dell','hp','lenovo','شاشة','تلفزيون','tv','طابعة','حبر','سماعة','سماعات','ايربودز','airpods','راوتر','واي فاي','كاميرا مراقبة','ذكي','كيمنك','كيبورد','ماوس','ادابتر'],
+  'المنزل والديكور': ['ديكور','ثريا','إضاءة','اضاءة','مصباح','ستارة','ستائر','مفرش','مفروشات','سجاد','زولية','موكيت','مراية','مرآة','لوحة','ساعة حائط','تنظيم','منظم','عشب جداري','بخور','مبخرة','معطر'],
+  'المطبخ والأواني': ['مطبخ','جدر','قدر','طاوة','طنجرة','قدور','طباخ','خلاط','عصارة','ترمس','دلة','فنجان','فناجين','صحن','صحون','مواعين','سفرة','تقديم','قهوة','شاي','سلاش','ايس كريم','قلاية','هوائية'],
+  'أجهزة كهربائية': ['ثلاجة','براد','مجمدة','غسالة','نشافة','مكيف','سبلت','تبريد','مدفأة','مدفاة','صوبة','سخان','مكنسة','مكوى','مكواة','فرن','مايكرويف','فلتر ماء','براد ماء'],
+  'طاقة شمسية ومولدات': ['طاقة شمسية','لوح شمسي','بطارية','ليثيوم','انفرتر','إنفرتر','مولدة','مولد','باور بانك','منظومة','كشاف شمس'],
+  'أثاث': ['أثاث','اثاث','غرفة نوم','تخم','قنفة','قنفات','صالون','كنب','كاونتر','طاولة','ميز','كرسي','كراسي','مكتبة','كنتور','خزانة','مرتبة','دوشك','سرير','جرباية'],
+  'سيارات': ['سيارة','سيارات','كيا','هيونداي','تويوتا','نيسان','هوندا','مرسيدس','بي ام','شفروليه','فورد','ستوتة','توك توك','قطع غيار','تخم تاير','تاير','إطار','بطارية سيارة','زيت محرك','شاشة سيارة'],
+  'دراجات ومعدات نقل': ['دراجة','ماطور','بطح','سكوتر','هوائية','بايسكل','خوذة'],
+  'عقارات': ['بيت','دار','شقة','شقق','مشتمل','ارض','أرض','قطعة','محل','مكتب','إيجار','ايجار','تمليك','مزرعة','بستان','مخزن','مستودع'],
+  'ملابس': ['ملابس','قميص','بنطلون','تيشيرت','جاكيت','عباية','عبايات','حجاب','حذاء','أحذية','تكرم','جنطة','حقيبة','بيجامة','بدلة','دشداشة','كردي'],
+  'أزياء ومناسبات': ['فستان','سهرة','أعراس','عرس','عروس','عرائس','بدلة رسمية','طرحة','شال','تاج'],
+  'ساعات وإكسسوارات': ['ساعة','ساعات','رولكس','الترا','ألترا','watch','نظارة','نظارات','مجوهرات','خاتم','محبس','سبحة','محفظة','حزام'],
+  'تجميل وعناية': ['عطر','عطور','برفان','مكياج','تجميل','بشرة','شعر','ليزر','ازالة الشعر','إزالة الشعر','سشوار','كاوية شعر','حلاقة','ماكينة حلاقة','كريم','سيروم','أظافر'],
+  'أطفال ومستلزمات': ['طفل','أطفال','اطفال','مولود','مواليد','رضاعة','حفاض','حفاظات','عربة طفل','سرير طفل','حرارة الطفل','مدرسية'],
+  'صحة ومستلزمات طبية': ['طبي','طبية','قياس ضغط','قياس سكر','مساج','تدليك','حجامة','كرسي متحرك','عكازة','كمامة','معقم','مشد','فيتامين','مكمل'],
+  'رياضة ولياقة': ['رياضة','جيم','دمبل','دامبل','سير','جري','كرة قدم','تمرين','مقاومة','رسغ','بروتين','مكملات'],
+  'تخييم وسفر': ['تخييم','خيمة','مظلة','سفر','حقيبة سفر','رحلات','شواء','منقل','كشاف'],
+  'ألعاب': ['بلايستيشن','ps4','ps5','اكس بوكس','xbox','لعبة','ألعاب','العاب','درون','طائرة','تحكم','كيبورد كيمنك'],
+  'تصوير وصوتيات': ['كاميرا','كانون','نيكون','سوني','عدسة','حامل','رينج لايت','ستوديو','مايك','مايكروفون','مكبر صوت','دي جي','جيمبال'],
+  'آلات موسيقية': ['عود','جيتار','كمان','أورغ','اورغ','بيانو','طبل','دربكة','موسيقى'],
+  'كتب وقرطاسية': ['كتاب','كتب','رواية','منهج','ملازم','قرطاسية','دفتر','قلم','أقلام','آلة حاسبة'],
+  'فنون وحرف يدوية': ['رسم','ألوان','لوحة','خط عربي','خياطة','تطريز','ريزن','شمع','فخار','يدوي'],
+  'هدايا ومناسبات': ['هدية','هدايا','بوكس','ورد','شوكولاتة','تحفة','أنتيك','تغليف','شمعة'],
+  'حيوانات وطيور': ['قط','قطة','قطط','كلب','كلاب','طير','طيور','بلبل','كناري','حمام','سمك','حوض سمك','علف','قفص'],
+  'زراعة وحدائق': ['زراعة','بذور','شتلة','شتلات','نبات','نباتات','سماد','أسمدة','ري','تنقيط','أصيص','سندانة','حديقة'],
+  'معدات تجارية ومطاعم': ['كاشير','باركود','فرن مطعم','ثلاجة عرض','رفوف','سوبرماركت','كافيه','تغليف'],
+  'مواد بناء وإنشاءات': ['بناء','سيراميك','بورسلين','صبغ','أصباغ','دهان','أنبوب','انبوب','صحيات','ألمنيوم','عازل','خشب'],
+  'منظفات ومستلزمات يومية': ['منظف','منظفات','معقم','تايد','زاهي','معطر جو','مناديل','كلينكس','أكياس'],
+  'خدمات وصيانة': ['صيانة','تصليح','تنظيف','نقل أثاث','نقل بضائع','توصيل','تصميم','برمجة','موقع','تدريس','دروس','كهربائي','سباك'],
+  'أدوات': ['درل','دريل','كوسرة','مفك','سبانة','طفاية حريق','لحام','سلم','قفل','عدة','أدوات'],
+  'أغذية': ['أكل','طعام','حلويات','كيك','معجنات','بهارات','عسل','تمر','تمور','قهوة','شاي','مكسرات','كرزات','تموين'],
+  'وظائف': ['وظيفة','وظائف','مطلوب','تعيين','موظف','موظفة','سائق','مندوب','مبيعات','محاسب','مهندس','سكرتير','راتب']
+};
+
+const IRAQI_SYNONYMS = [
+  ['موبايل','تلفون','جوال','هاتف','هواتف','ايفون','سامسونغ'],
+  ['سبلت','مكيف','تبريد','تكييف','مكيفات'],
+  ['ثلاجة','براد','مجمدة'],
+  ['تخم','قنفة','قنفات','صالون','كنب'],
+  ['جدر','قدر','قدور','طنجرة','طاوة','مواعين','مطبخ'],
+  ['حاسبة','كمبيوتر','لابتوب','حواسيب'],
+  ['صوبة','مدفأة','مدفاة','تدفئة'],
+  ['بايسكل','دراجة','ماطور','سكوتر'],
+  ['بيت','دار','مشتمل','شقة','عقار','عقارات'],
+  ['شغل','عمل','وظيفة','وظائف','تعيين','مندوب'],
+  ['جنطة','حقيبة','حقائب'],
+  ['تكرم','حذاء','أحذية','قوطية']
+];
+
+function smartMatchQuery(haystack, query) {
+  const qNorm = (query || '').trim().toLowerCase();
+  if (!qNorm) return true;
+  const hNorm = (haystack || '').toLowerCase();
+  if (hNorm.includes(qNorm)) return true;
+  for (const grp of IRAQI_SYNONYMS) {
+    if (grp.some(w => qNorm.includes(w) || w.includes(qNorm))) {
+      if (grp.some(w => hNorm.includes(w))) return true;
+    }
+  }
+  return false;
+}
+
+function analyzeImageVisual(dataUrl) {
+  return new Promise(resolve => {
+    try {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = 24; c.height = 24;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, 24, 24);
+          const d = ctx.getImageData(0, 0, 24, 24).data;
+          let whitePx = 0, greenPx = 0, darkPx = 0;
+          const total = 24 * 24;
+          for (let i = 0; i < d.length; i += 4) {
+            const r = d[i], g = d[i+1], b = d[i+2];
+            if (r > 225 && g > 225 && b > 225) whitePx++;
+            if (g > r + 20 && g > b + 20) greenPx++;
+            if (r < 45 && g < 45 && b < 45) darkPx++;
+          }
+          resolve({
+            ratio: img.width / Math.max(1, img.height),
+            whiteRatio: whitePx / total,
+            greenRatio: greenPx / total,
+            darkRatio: darkPx / total
+          });
+        } catch (e) { resolve(null); }
+      };
+      img.onerror = () => resolve(null);
+      img.src = dataUrl;
+    } catch (e) { resolve(null); }
+  });
+}
+
+async function smartClassifyAd(title, desc, mediaList) {
+  const imgNames = (mediaList || []).map(m => m.name || '').join(' ');
+  const txt = `${title || ''} ${desc || ''} ${imgNames}`.toLowerCase();
+  const scores = {};
+  for (const [catName, kws] of Object.entries(SMART_CAT_RULES)) {
+    let sc = 0;
+    for (const kw of kws) {
+      if (txt.includes(kw)) sc += (title || '').toLowerCase().includes(kw) ? 4 : 2;
+    }
+    if (sc > 0) scores[catName] = sc;
+  }
+
+  const imgs = (mediaList || []).filter(m => !m.v && m.u);
+  if (imgs.length > 0) {
+    const vis = await analyzeImageVisual(imgs[0].u);
+    if (vis) {
+      if (vis.greenRatio > 0.28) scores['زراعة وحدائق'] = (scores['زراعة وحدائق'] || 0) + 2;
+      if (vis.darkRatio > 0.45 && vis.ratio > 1.1) scores['إلكترونيات'] = (scores['إلكترونيات'] || 0) + 1;
+      if (vis.whiteRatio > 0.45 && Object.keys(scores).length === 0) {
+        scores['المنزل والديكور'] = (scores['المنزل والديكور'] || 0) + 1;
+      }
+    }
+  }
+
+  const best = Object.entries(scores).sort((a, b) => b[1] - a[1])[0];
+  if (!best) return null;
+  const bestCat = best[0];
+  const subs = SUBS[bestCat] || [];
+  let bestSub = subs[0] || '';
+  let bestSubSc = 0;
+  for (const sb of subs) {
+    let sSc = 0;
+    for (const tok of sb.split(/\s+/)) {
+      if (tok.length > 2 && txt.includes(tok.toLowerCase())) sSc += 2;
+    }
+    if (sSc > bestSubSc) { bestSubSc = sSc; bestSub = sb; }
+  }
+  return { cat: bestCat, sub: bestSub, score: best[1] };
+}
+
+let smartQueue = [];
+let smartScanning = false;
+let smartDismissed = [];
+try { smartDismissed = JSON.parse(localStorage.getItem('lq_smart_dismiss') || '[]'); } catch (e) {}
+
+async function scanOldListingsSmart(showToast = false) {
+  if (smartScanning) return;
+  smartScanning = true;
+  const out = [];
+  for (const l of D.listings.filter(alive)) {
+    if (smartDismissed.includes(l.id)) continue;
+    const res = await smartClassifyAd(l.title, safeDesc(l), l.media);
+    if (res && res.cat && res.cat !== l.cat) {
+      out.push({ l, cat: res.cat, sub: res.sub });
+    }
+  }
+  smartQueue = out;
+  smartScanning = false;
+  if (showToast) toast(out.length ? `✨ تم العثور على ${out.length} منتج قديم مقترح تعديل فئته` : '✅ جميع المنتجات القديمة مصنفة بشكل صحيح');
+  render();
+}
+
 const CITIES = ['بغداد','البصرة','الموصل','أربيل','النجف','كربلاء','السليمانية','كركوك','الأنبار','ديالى','ذي قار','بابل','ميسان','واسط','صلاح الدين','دهوك','الديوانية','المثنى'];
 const PAYS = {
   cod:'💵 الدفع عند الاستلام',
@@ -1953,7 +2112,7 @@ function cardNew(l) {
 
 function homeV() {
   let ls = D.listings.filter(alive).filter(l =>
-    (l.title + ' ' + safeDesc(l) + ' ' + (l.city || '') + ' ' + (prof(l.owner).name || '')).includes(q) &&
+    smartMatchQuery(l.title + ' ' + safeDesc(l) + ' ' + (l.cat || '') + ' ' + (l.sub || '') + ' ' + (l.city || '') + ' ' + (prof(l.owner).name || ''), q) &&
     (!cat || l.cat === cat) &&
     (!sub || l.sub === sub) &&
     (!city || l.delivScope === 'all' || l.isDropship || l.city === city || (l.delivScope === 'specific' && Array.isArray(l.delivCities) && l.delivCities.includes(city))) &&
@@ -2089,10 +2248,14 @@ function addV() {
 
   const f = (k, l, t = 'text', ph = '', val = '') => h('div', {}, h('label', {}, l), v[k] = h('input', { type: t, value: val, placeholder: ph, inputMode: t === 'number' ? 'numeric' : 'text' }));
   const jobNote = h('div', { cls: 'mu', style: 'display:none;color:var(--am);font-weight:700;margin:6px 0' }, '💼 إعلانات الوظائف تُرسل للمراجعة ويتم نشرها فور موافقة المنشئ أو المشرف.');
+  let userPickedCat = !!ed;
+  const aiHint = h('div', { cls: 'mu', style: 'display:none;color:var(--pr);font-weight:700;font-size:12px;margin:4px 0 6px' });
   v.cat = h('select', {
     on: {
       change: () => {
+        userPickedCat = true;
         fillSub();
+        aiHint.style.display = 'none';
         jobNote.style.display = v.cat.value === 'وظائف' ? 'block' : 'none';
       }
     }
@@ -2101,8 +2264,22 @@ function addV() {
   const fillSub = (selSub = '') => v.sub.replaceChildren(...(SUBS[v.cat.value] || ['عام']).map(s => h('option', { selected: selSub === s }, s)));
   fillSub(ed ? ed.sub : '');
   if (ed && ed.cat === 'وظائف') jobNote.style.display = 'block';
+
+  const runSmartCat = async (force = false) => {
+    if (userPickedCat && !force) return;
+    const res = await smartClassifyAd(v.title ? v.title.value : '', v.desc ? v.desc.value : '', pend);
+    if (res && res.cat) {
+      v.cat.value = res.cat;
+      fillSub(res.sub);
+      jobNote.style.display = res.cat === 'وظائف' ? 'block' : 'none';
+      aiHint.textContent = `✨ تم التعرف وتحديد الفئة تلقائياً: ${res.cat} ← ${res.sub}`;
+      aiHint.style.display = 'block';
+    } else if (force) {
+      toast('اكتب اسم المنتج أو أضف صورة واضحة حتى أحدد لك الفئة المناسبة');
+    }
+  };
   v.city = h('select', {}, CITIES.map(c => h('option', { selected: (ed ? ed.city : prof(me).city) === c }, c)));
-  v.desc = h('textarea', { rows: 3, placeholder: 'اكتب تفاصيل ومواصفات المنتج أو الوظيفة بوضوح...' });
+  v.desc = h('textarea', { rows: 3, placeholder: 'اكتب تفاصيل ومواصفات المنتج أو الوظيفة بوضوح...', on: { input: () => runSmartCat(false) } });
   if (ed) v.desc.value = ed.desc || '';
 
   const bNew = h('button', { cls: condVal === 'جديد' ? 'on' : '', type: 'button', on: { click: () => { condVal = 'جديد'; bNew.className = 'on'; bUsed.className = ''; } } }, '✨ جديد');
@@ -2122,6 +2299,7 @@ function addV() {
     !ed && h('div', { cls: 'card', style: 'background:var(--pr2);border-color:transparent' }, h('b', { style: 'color:var(--pr);font-size:13px' }, qt.txt)),
     h('div', { cls: 'card' },
       f('title', 'عنوان الإعلان / المنتج / الوظيفة', 'text', 'مثال: هاتف آيفون 15 أو مطلوب موظف مبيعات', ed ? ed.title : ''),
+        (() => { if (v.title) v.title.addEventListener('input', () => runSmartCat(false)); return null; })(),
       h('div', { cls: 'g2' },
         f('price', 'السعر أو الراتب (د.ع)', 'number', '0 للوظائف حسب الاتفاق', ed ? String(ed.price || 0) : ''),
         f('qty', 'الكمية المتوفرة', 'number', '1', ed ? String(ed.qty || 1) : '')
@@ -2147,7 +2325,14 @@ function addV() {
       h('label', {}, 'حالة المنتج'),
       h('div', { cls: 'tabs2', style: 'margin-bottom:4px' }, bNew, bUsed),
       h('div', { cls: 'g2' },
-        h('div', {}, h('label', {}, 'التصنيف الرئيسي'), v.cat),
+        h('div', {},
+          h('div', { cls: 'row sp wrap', style: 'margin-bottom:4px' },
+            h('label', { style: 'margin:0' }, 'التصنيف الرئيسي'),
+            h('button', { type: 'button', cls: 'btn s', style: 'padding:3px 9px;font-size:11px', on: { click: () => runSmartCat(true) } }, '✨ حدد الفئة تلقائياً')
+          ),
+          aiHint,
+          v.cat
+        ),
         h('div', {}, h('label', {}, 'القسم الفرعي'), v.sub)
       ),
       jobNote,
@@ -2178,7 +2363,7 @@ function addV() {
         '📎 اضغط هنا لاختيار الصور أو الفيديو من جهازك',
         h('input', {
           type: 'file', accept: 'image/*,video/*', multiple: true, style: 'display:none',
-          on: { change: e => { pickMedia(pend, e.target.files, showPrev); e.target.value = ''; } }
+          on: { change: e => { pickMedia(pend, e.target.files, () => { showPrev(); runSmartCat(false); }); e.target.value = ''; } }
         })
       ),
       (() => {
@@ -2512,7 +2697,70 @@ function adminV() {
 
   let body = null;
 
-  if (atab === 'drop') {
+  if (atab === 'smartcat') {
+    body = h('div', {},
+      h('div', { cls: 'card row sp wrap', style: 'gap:8px;margin-bottom:10px' },
+        h('div', {},
+          h('b', {}, '✨ مراجعة تصنيف المنتجات القديمة'),
+          h('div', { cls: 'mu', style: 'font-size:12px' }, 'لن يتم تعديل أي منتج قديم إلا بعد موافقتك.')
+        ),
+        h('button', { cls: 'btn', on: { click: () => scanOldListingsSmart(true) } }, smartScanning ? '⏳ جاري الفحص...' : '🔍 فحص المنتجات القديمة')
+      ),
+      smartQueue.length === 0
+        ? h('div', { cls: 'card empty' }, 'لا توجد مقترحات تصنيف معلّقة حالياً. اضغط «فحص المنتجات القديمة» للتحقق.')
+        : smartQueue.map((item, qIdx) => {
+            const l = item.l;
+            const ms = l.media || [];
+            const m0 = ms.find(x => !x.v && mu(x));
+            return h('div', { cls: 'card' },
+              h('div', { cls: 'row', style: 'gap:10px;align-items:flex-start' },
+                m0 ? h('img', { src: mu(m0), style: 'width:60px;height:60px;border-radius:10px;object-fit:cover;flex-shrink:0' })
+                   : h('div', { style: 'width:60px;height:60px;border-radius:10px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:26px;flex-shrink:0' }, catIcon(l.cat)),
+                h('div', { style: 'flex:1;min-width:0' },
+                  h('div', { style: 'font-weight:800;font-size:14px;margin-bottom:4px' }, l.title),
+                  h('div', { cls: 'mu', style: 'font-size:12px;margin-bottom:2px' }, `الفئة الحالية: ${l.cat}${l.sub ? ' ← ' + l.sub : ''}`),
+                  h('div', { style: 'font-size:12.5px;font-weight:800;color:var(--pr)' }, `✨ المقترحة: ${item.cat} ← ${item.sub}`)
+                )
+              ),
+              h('div', { cls: 'row wrap', style: 'gap:8px;margin-top:10px' },
+                h('button', {
+                  cls: 'btn', style: 'flex:1',
+                  on: {
+                    click: () => {
+                      l.cat = item.cat;
+                      l.sub = item.sub;
+                      LS.p('listings', D.listings);
+                      if (l.owner && l.owner !== me) {
+                        D.messages.push({
+                          id: uid(), lid: l.id, title: l.title, from: 'system', to: l.owner,
+                          text: `✨ تم تحديث تصنيف إعلانك «${l.title}» إلى: ${item.cat} (${item.sub}) لتحسين ظهوره للمشترين.`,
+                          t: now(), r: false
+                        });
+                        LS.p('messages', D.messages);
+                      }
+                      smartQueue.splice(qIdx, 1);
+                      toast('✅ تم تعديل الفئة وإشعار صاحب الإعلان');
+                      render();
+                    }
+                  }
+                }, '✅ موافقة وتعديل'),
+                h('button', {
+                  cls: 'btn s', style: 'flex:1',
+                  on: {
+                    click: () => {
+                      smartDismissed.push(l.id);
+                      try { localStorage.setItem('lq_smart_dismiss', JSON.stringify(smartDismissed)); } catch (e) {}
+                      smartQueue.splice(qIdx, 1);
+                      toast('تم الإبقاء بدون تعديل ✓');
+                      render();
+                    }
+                  }
+                }, '⏭️ إبقاء بدون تعديل')
+              )
+            );
+          })
+    );
+  } else   if (atab === 'drop') {
     const plat = DROP_PLATFORMS.find(p => p.id === dropPlatId) || DROP_PLATFORMS[0];
     const prev = h('div', { cls: 'mg' });
     const showCPrev = () => prev.replaceChildren(...customDrop.media.map((m, i) =>
@@ -3182,6 +3430,10 @@ function adminV() {
       h('b', { style: 'color:var(--dn)' }, `🚨 يوجد ${D.listings.filter(l => !isListingSafe(l)).length} إعلان مخالف/جنسي بانتظار قرارك (إبقاء أو مسح + باند)`),
       h('button', { cls: 'btn d', on: { click: () => { atab = 'modq'; render(); } } }, '👁️ معاينة واتخاذ قرار')
     ),
+    smartQueue.length > 0 && h('div', { cls: 'card row sp wrap', style: 'border-color:var(--pr);background:var(--pr2);gap:8px' },
+      h('b', { style: 'color:var(--pr)' }, `✨ إشعار تصنيف ذكي: ${smartQueue.length} إعلان قديم مقترح تعديل فئته بانتظار موافقتك`),
+      h('button', { cls: 'btn', on: { click: () => { atab = 'smartcat'; render(); } } }, '👁️ مراجعة والموافقة')
+    ),
     h('div', { cls: 'chips' },
       [
         ['modq', `🚨 مراجعة المخالفات (${D.listings.filter(l => !isListingSafe(l)).length})`],
@@ -3193,7 +3445,8 @@ function adminV() {
         ['users', '👥 المسجلين والحفظ'],
         ['req', `⭐ الاشتراكات (${pendReqs.length})`],
         ['ads', '📋 كل الإعلانات'],
-        ['rep', `🚩 البلاغات (${D.reports.length})`]
+        ['rep', `🚩 البلاغات (${D.reports.length})`],
+        ['smartcat', `✨ تصنيف ذكي (${smartQueue.length})`]
       ].map(([k, l]) => h('div', { cls: 'chip' + (atab === k ? ' on' : ''), on: { click: () => { atab = k; render(); } } }, l))
     ),
     body
