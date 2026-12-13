@@ -89,6 +89,7 @@ label{font-size:12px;color:var(--mu);display:block;margin:8px 0 4px;font-weight:
 
 /* Product Grid */
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;direction:rtl}
+.grid.one{grid-template-columns:1fr}
 @media(max-width:680px){.grid{grid-template-columns:repeat(2,1fr);gap:10px}}
 .pc{background:var(--cd);border:1px solid var(--bd);border-radius:16px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.04);display:flex;flex-direction:column}
 .pim{position:relative;width:100%;height:190px;background:var(--pr2);display:flex;align-items:center;justify-content:center;font-size:52px;cursor:pointer;overflow:hidden}
@@ -420,6 +421,22 @@ async function scanOldListingsSmart(showToast = false) {
   render();
 }
 
+const CURRENCIES = {
+  IQD: { sym: 'د.ع', name: 'دينار عراقي (د.ع)' },
+  USD: { sym: '$', name: 'دولار أمريكي ($)' },
+  TRY: { sym: '₺', name: 'ليرة تركية (₺)' },
+  AED: { sym: 'د.إ', name: 'درهم إماراتي (د.إ)' },
+  SAR: { sym: 'ر.س', name: 'ريال سعودي (ر.س)' },
+  JOD: { sym: 'د.أ', name: 'دينار أردني (د.أ)' },
+  KWD: { sym: 'د.ك', name: 'دينار كويتي (د.ك)' },
+  EUR: { sym: '€', name: 'يورو (€)' }
+};
+const COUNTRIES = ['العراق', 'تركيا', 'الإمارات', 'السعودية', 'الأردن', 'الكويت', 'قطر', 'مصر', 'الصين', 'أوروبا', 'أمريكا', 'دولة أخرى'];
+const COUNTRY_CUR_MAP = {
+  'العراق': 'IQD', 'تركيا': 'TRY', 'الإمارات': 'AED', 'السعودية': 'SAR',
+  'الأردن': 'JOD', 'الكويت': 'KWD', 'قطر': 'USD', 'مصر': 'USD',
+  'الصين': 'USD', 'أوروبا': 'EUR', 'أمريكا': 'USD', 'دولة أخرى': 'USD'
+};
 const CITIES = ['بغداد','البصرة','الموصل','أربيل','النجف','كربلاء','السليمانية','كركوك','الأنبار','ديالى','ذي قار','بابل','ميسان','واسط','صلاح الدين','دهوك','الديوانية','المثنى'];
 const PAYS = {
   cod:'💵 الدفع عند الاستلام',
@@ -462,7 +479,11 @@ const h = (t, a = {}, ...k) => {
   });
   return e;
 };
-const fmt = n => Number(n || 0).toLocaleString('en-US') + ' د.ع';
+const fmt = (n, cur = 'IQD') => {
+  const v = Number(n || 0).toLocaleString('en-US');
+  const c = CURRENCIES[cur] || CURRENCIES.IQD;
+  return (cur === 'USD' || cur === 'EUR') ? (c.sym + v) : (v + ' ' + c.sym);
+};
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const now = () => Date.now();
 const normNum = s => String(s || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
@@ -510,7 +531,7 @@ let atab = 'drop';
 let authTab = 'login';
 let modal = null;
 let chat = null;
-let q = '', cat = '', sub = '', city = '', condF = '', sortK = 'new';
+let q = '', cat = '', sub = '', city = '', condF = '', sortK = 'new', intlOnly = false;
 let pend = [];
 let favs = [];
 let soundOn = true;
@@ -1807,6 +1828,10 @@ async function publish(f) {
         media: pend.slice(),
         cat: f.cat,
         sub: f.sub || '',
+        country: f.country || 'العراق',
+        cur: f.cur || 'IQD',
+        shipDays: (f.shipDays || '').trim(),
+        shipFee: (f.shipFee === '' || f.shipFee == null) ? null : Math.max(0, +f.shipFee || 0),
         city: f.city,
         delivScope: f.delivScope || 'local',
         delivCities: Array.isArray(f.delivCities) ? f.delivCities : [],
@@ -2143,7 +2168,8 @@ function cardNew(l) {
     h('div', { cls: 'pim', on: { click: () => { modal = { k: 'det', l }; trackView(l); render(); } } },
       m0 ? (m0.v ? (m0.external && !isDirectVideoUrl(mu(m0)) ? '🎥' : h('video', { src: mu(m0), preload: 'metadata', muted: true, playsInline: true })) : h('img', { src: mu(m0), on: { error: e => { e.target.replaceWith(document.createTextNode(catIcon(l.cat))); } } })) : catIcon(l.cat),
       isM ? h('span', { cls: 'pb tr' }, 'تاجر موثوق') : h('span', { cls: 'pb am' }, `ينتهي خلال ${days} يوم`),
-      l.discount > 0 && l.price > 0 ? h('span', { cls: 'pb', style: 'top:8px;right:8px;background:var(--dn)' }, `🔥 خصم ${l.discount}%`) : null,
+      l.discount > 0 && l.price > 0 ? h('span', { cls: 'pb', style: 'top:34px;right:8px;background:#dc2626' }, `🔥 خصم ${l.discount}%`) : null,
+      l.country && l.country !== 'العراق' ? h('span', { cls: 'pb', style: 'bottom:8px;left:8px;background:#0284c7' }, `🌍 ${l.country}`) : null,
       l.qty ? h('span', { cls: 'pb', style: 'bottom:8px;right:8px;background:rgba(15,27,45,.82)' }, 'الكمية: ' + l.qty) : null,
       ms.some(x => x.v) ? h('span', { cls: 'pb', style: 'bottom:8px;left:8px;background:rgba(15,27,45,.82)' }, '🎥 فيديو') : null,
       h('button', {
@@ -2162,10 +2188,10 @@ function cardNew(l) {
       h('div', {},
         h('div', { cls: 'pt' }, l.title),
         h('div', { cls: 'pp' },
-          l.price > 0 ? (l.discount > 0 ? h('span', {}, fmt(effPrice(l)), ' ', h('span', { style: 'text-decoration:line-through;color:var(--mu);font-size:11.5px;font-weight:400' }, fmt(l.price))) : fmt(l.price)) : 'الراتب حسب الاتفاق'
+          l.price > 0 ? (l.discount > 0 ? h('span', {}, fmt(effPrice(l), l.cur), ' ', h('span', { style: 'text-decoration:line-through;color:var(--mu);font-size:11.5px;font-weight:400' }, fmt(l.price, l.cur))) : fmt(l.price, l.cur)) : 'الراتب حسب الاتفاق'
         ),
         h('div', { cls: 'row sp mu', style: 'margin-bottom:8px' },
-          h('span', { style: 'display:inline-flex;align-items:center;gap:4px' }, sp.avatar && h('img', { src: sp.avatar, style: 'width:16px;height:16px;border-radius:50%;object-fit:cover' }), '📍 ' + l.city + (sp.name ? ' • ' + sp.name.split(' ')[0] : '') + ' • ' + (l.cond || 'جديد') + ((l.delivScope === 'all' || l.isDropship) ? ' • 🚚 لكل المحافظات' : l.delivScope === 'specific' && l.delivCities && l.delivCities.length ? ` • 🚚 ${l.delivCities.length} محافظات` : '') + (l.isDropship && admin ? ' • 📦 ' + l.sourcePlatform : '')),
+          h('span', { style: 'display:inline-flex;align-items:center;gap:4px' }, sp.avatar && h('img', { src: sp.avatar, style: 'width:16px;height:16px;border-radius:50%;object-fit:cover' }), ((l.country && l.country !== 'العراق') ? ('🌍 ' + l.country) : ('📍 ' + l.city)) + (l.shipFee === 0 ? ' • 🚚 مجاني' : (l.shipFee > 0 ? ' • 🚚 ' + fmt(l.shipFee, l.cur) : '')) + (sp.name ? ' • ' + sp.name.split(' ')[0] : '') + ' • ' + (l.cond || 'جديد') + ((l.delivScope === 'all' || l.isDropship) ? ' • 🚚 لكل المحافظات' : l.delivScope === 'specific' && l.delivCities && l.delivCities.length ? ` • 🚚 ${l.delivCities.length} محافظات` : '') + (l.isDropship && admin ? ' • 📦 ' + l.sourcePlatform : '')),
           h('span', {}, (sellerRating(l.owner).count ? `⭐ ${sellerRating(l.owner).avg} • ` : '') + lstat(l).views + ' 👁')
         )
       ),
@@ -2205,7 +2231,8 @@ function homeV() {
     smartMatchQuery(l.title + ' ' + safeDesc(l) + ' ' + (l.cat || '') + ' ' + (l.sub || '') + ' ' + (l.city || '') + ' ' + (prof(l.owner).name || ''), q) &&
     (!cat || l.cat === cat) &&
     (!sub || l.sub === sub) &&
-    (!city || l.delivScope === 'all' || l.isDropship || l.city === city || (l.delivScope === 'specific' && Array.isArray(l.delivCities) && l.delivCities.includes(city))) &&
+    (!city || l.delivScope === 'all' || l.delivScope === 'intl_to_iq' || l.delivScope === 'intl_world' || l.isDropship || l.city === city || (l.delivScope === 'specific' && Array.isArray(l.delivCities) && l.delivCities.includes(city))) &&
+    (!intlOnly || (l.country && l.country !== 'العراق') || l.delivScope === 'intl_to_iq' || l.delivScope === 'intl_world') &&
     (!condF || (l.cond || 'جديد') === condF) &&
     (!minP || effPrice(l) >= +minP) &&
     (!maxP || effPrice(l) <= +maxP) &&
@@ -2300,12 +2327,16 @@ function homeV() {
         cls: 'chip' + (merchOnly ? ' on' : ''), type: 'button',
         on: { click: () => { merchOnly = !merchOnly; render(); } }
       }, '⭐ تجار موثوقين فقط'),
-      (minP || maxP || merchOnly || discOnly) && h('button', {
+      h('button', {
+        cls: 'chip' + (intlOnly ? ' on' : ''), type: 'button',
+        on: { click: () => { intlOnly = !intlOnly; render(); } }
+      }, '✈️ متاجر وشحن دولي'),
+      (minP || maxP || merchOnly || discOnly || intlOnly) && h('button', {
         cls: 'chip', type: 'button',
-        on: { click: () => { minP = ''; maxP = ''; merchOnly = false; discOnly = false; render(); } }
+        on: { click: () => { minP = ''; maxP = ''; merchOnly = false; discOnly = false; intlOnly = false; render(); } }
       }, '✕ مسح الفلتر')
     ),
-    ls.length ? h('div', { cls: 'grid' }, ls.map(cardNew)) : h('div', { cls: 'empty' }, (fbDb && !_initCols.listings && !D.listings.length) ? '⏳ جاري تحميل المنتجات من السوق...' : 'لا توجد منتجات مطابقة حالياً.')
+    ls.length ? h('div', { cls: ls.length === 1 ? 'grid one' : 'grid' }, ls.map(cardNew)) : h('div', { cls: 'empty' }, (fbDb && !_initCols.listings && !D.listings.length) ? '⏳ جاري تحميل المنتجات من السوق...' : 'لا توجد منتجات مطابقة حالياً.')
   );
 }
 
@@ -2313,7 +2344,7 @@ function favV() {
   const ls = D.listings.filter(l => alive(l) && favs.includes(l.id));
   return h('div', {},
     h('h3', {}, '❤️ المفضلة'),
-    ls.length ? h('div', { cls: 'grid' }, ls.map(cardNew)) : h('div', { cls: 'empty' }, 'قائمة المفضلة فارغة. اضغط 🤍 على أي منتج لحفظه هنا.')
+    ls.length ? h('div', { cls: ls.length === 1 ? 'grid one' : 'grid' }, ls.map(cardNew)) : h('div', { cls: 'empty' }, 'قائمة المفضلة فارغة. اضغط 🤍 على أي منتج لحفظه هنا.')
   );
 }
 
@@ -2391,9 +2422,16 @@ function addV() {
       f('title', 'عنوان الإعلان / المنتج / الوظيفة', 'text', 'مثال: هاتف آيفون 15 أو مطلوب موظف مبيعات', ed ? ed.title : ''),
         (() => { if (v.title) v.title.addEventListener('input', () => runSmartCat(false)); return null; })(),
       h('div', { cls: 'g2' },
-        f('price', 'السعر أو الراتب (د.ع)', 'number', '0 للوظائف حسب الاتفاق', ed ? String(ed.price || 0) : ''),
-        f('qty', 'الكمية المتوفرة', 'number', '1', ed ? String(ed.qty || 1) : '')
+        f('price', 'السعر أو الراتب', 'number', '0 للوظائف حسب الاتفاق', ed ? String(ed.price || 0) : ''),
+        (() => {
+          const curSel = h('select', {}, Object.entries(CURRENCIES).map(([ck, cv]) =>
+            h('option', { value: ck, selected: ((ed && ed.cur) || 'IQD') === ck }, cv.name)
+          ));
+          v.cur = curSel;
+          return h('div', {}, h('label', {}, 'العملة'), curSel);
+        })()
       ),
+      f('qty', 'الكمية المتوفرة', 'number', '1', ed ? String(ed.qty || 1) : ''),
       (() => {
         const discPreview = h('div', { cls: 'mu', style: 'color:var(--pr);font-weight:700;margin-top:4px' });
         const updDisc = () => {
@@ -2401,7 +2439,7 @@ function addV() {
           const dVal = Math.min(95, Math.max(0, parseInt(v.discount.value, 10) || 0));
           if (dVal > 0 && pVal > 0) {
             const after = Math.round(pVal * (100 - dVal) / 100);
-            discPreview.textContent = `🔥 السعر بعد خصم ${dVal}%: ${fmt(after)} (بدلاً من ${fmt(pVal)})`;
+            discPreview.textContent = `🔥 السعر بعد خصم ${dVal}%: ${fmt(after, v.cur ? v.cur.value : 'IQD')} (بدلاً من ${fmt(pVal, v.cur ? v.cur.value : 'IQD')})`;
           } else {
             discPreview.textContent = '';
           }
@@ -2426,7 +2464,21 @@ function addV() {
         h('div', {}, h('label', {}, 'القسم الفرعي'), v.sub)
       ),
       jobNote,
-      h('label', {}, 'محافظة البائع'), v.city,
+      h('div', { cls: 'g2' },
+        (() => {
+          const cSel = h('select', {
+            on: {
+              change: () => {
+                const suggested = COUNTRY_CUR_MAP[cSel.value];
+                if (suggested && v.cur && !ed) v.cur.value = suggested;
+              }
+            }
+          }, COUNTRIES.map(cn => h('option', { value: cn, selected: ((ed && ed.country) || 'العراق') === cn }, cn)));
+          v.country = cSel;
+          return h('div', {}, h('label', {}, 'بلد المتجر / مصدر الشحن'), cSel);
+        })(),
+        h('div', {}, h('label', {}, 'المحافظة (أو المدينة)'), v.city)
+      ),
       (() => {
         let dScope = (ed && ed.delivScope) || 'local';
         const dSet = new Set((ed && Array.isArray(ed.delivCities)) ? ed.delivCities : []);
@@ -2441,10 +2493,22 @@ function addV() {
         }, [
           ['local', '📍 التوصيل داخل محافظتي فقط'],
           ['all', '🚚 توصيل لجميع محافظات العراق'],
-          ['specific', '🗺️ توصيل لمحافظات محددة']
+          ['specific', '🗺️ توصيل لمحافظات محددة'],
+          ['intl_to_iq', '✈️ شحن دولي من خارج العراق إلى العراق'],
+          ['intl_world', '🌍 توصيل دولي (للعراق وباقي الدول)']
         ].map(([k, l]) => h('option', { value: k, selected: dScope === k }, l)));
         v._getDelivCities = () => Array.from(dSet);
-        return h('div', {}, h('label', {}, 'نطاق التوصيل'), v.delivScope, specBox);
+        const sdInp = h('input', { placeholder: 'مدة التوصيل المتوقعة (مثال: 1-3 أيام أو 7-14 يوم للشحن الدولي)', value: (ed && ed.shipDays) || '' });
+        v.shipDays = sdInp;
+        const sfInp = h('input', { type: 'number', min: '0', placeholder: 'مثال: 5000 (أو 0 للتوصيل المجاني)', value: (ed && ed.shipFee != null) ? String(ed.shipFee) : '' });
+        v.shipFee = sfInp;
+        return h('div', {},
+          h('label', {}, 'نطاق التوصيل'), v.delivScope, specBox,
+          h('div', { cls: 'g2', style: 'margin-top:6px' },
+            h('div', {}, h('label', {}, 'سعر التوصيل (بنفس العملة)'), sfInp),
+            h('div', {}, h('label', {}, 'مدة التوصيل المتوقعة (اختياري)'), sdInp)
+          )
+        );
       })(),
       h('label', {}, 'الوصف'), v.desc,
       h('label', {}, 'طرق الدفع المقبولة'), pk,
@@ -3720,14 +3784,14 @@ function detailModal(l) {
   const cPhone = h('input', { type: 'tel', value: me ? (prof(me).phone || '') : '', placeholder: 'رقم الهاتف (واتساب / اتصال)' });
   const cAddr = h('input', { placeholder: 'المنطقة / الشارع / أقرب نقطة دالة' });
   const totalTxt = h('div', { cls: 'card', style: 'background:var(--pr2);margin:8px 0' });
-  const calcShip = ct => 5000;
+  const calcShip = ct => (l.shipFee != null && l.shipFee !== '') ? Math.max(0, +l.shipFee || 0) : (l.isDropship ? 5000 : 0);
   const updateShip = () => {
     const sh = calcShip(shipCity);
     const ep = effPrice(l);
     totalTxt.replaceChildren(
-      h('div', { cls: 'row sp' }, h('span', {}, 'سعر المنتج:'), h('b', {}, fmt(ep))),
-      h('div', { cls: 'row sp' }, h('span', {}, `التوصيل (${shipCity}):`), h('b', {}, fmt(sh))),
-      h('div', { cls: 'row sp', style: 'margin-top:4px;border-top:1px solid var(--bd);padding-top:4px' }, h('b', {}, 'المجموع الكلي:'), h('b', { style: 'color:var(--pr);font-size:16px' }, fmt(ep + sh)))
+      h('div', { cls: 'row sp' }, h('span', {}, 'سعر المنتج:'), h('b', {}, fmt(ep, l.cur))),
+      h('div', { cls: 'row sp' }, h('span', {}, `التوصيل (${shipCity}):`), h('b', {}, sh === 0 ? 'مجاني 🎉' : fmt(sh, l.cur))),
+      h('div', { cls: 'row sp', style: 'margin-top:4px;border-top:1px solid var(--bd);padding-top:4px' }, h('b', {}, 'المجموع الكلي:'), h('b', { style: 'color:var(--pr);font-size:16px' }, fmt(ep + sh, l.cur)))
     );
   };
   if (l.isDropship) updateShip();
@@ -3739,8 +3803,8 @@ function detailModal(l) {
       h('div', { cls: 'row sp wrap', style: 'margin:6px 0' },
         h('div', { cls: 'pp', style: 'font-size:20px' },
           l.discount > 0 && l.price > 0
-            ? h('span', {}, fmt(effPrice(l)), ' ', h('span', { style: 'text-decoration:line-through;color:var(--mu);font-size:13px;font-weight:400' }, fmt(l.price)), ' ', h('span', { cls: 'bd', style: 'background:var(--dn)' }, `🔥 خصم ${l.discount}%`))
-            : fmt(l.price)
+            ? h('span', {}, fmt(effPrice(l), l.cur), ' ', h('span', { style: 'text-decoration:line-through;color:var(--mu);font-size:13px;font-weight:400' }, fmt(l.price, l.cur)), ' ', h('span', { cls: 'bd', style: 'background:var(--dn)' }, `🔥 خصم ${l.discount}%`))
+            : fmt(l.price, l.cur)
         ),
         h('div', { cls: 'row' },
           h('span', { cls: 'bd' }, l.cond || 'جديد'),
@@ -3807,6 +3871,16 @@ function detailModal(l) {
           )
         );
       })(),
+      ((l.country && l.country !== 'العراق') || l.shipDays || l.shipFee != null || l.delivScope === 'intl_to_iq' || l.delivScope === 'intl_world') && h('div', { cls: 'card', style: 'padding:8px 12px;margin:8px 0;background:var(--pr2);border-color:var(--pr)' },
+        h('b', { style: 'font-size:12px' },
+          [
+            (l.country && l.country !== 'العراق') ? ('🌍 بلد الشحن: ' + l.country) : '',
+            l.delivScope === 'intl_to_iq' ? '✈️ شحن دولي إلى العراق' : l.delivScope === 'intl_world' ? '🌍 توصيل دولي شامل' : '',
+            l.shipFee === 0 ? '🚚 توصيل مجاني' : (l.shipFee > 0 ? ('🚚 سعر التوصيل: ' + fmt(l.shipFee, l.cur)) : ''),
+            l.shipDays ? ('⏱️ مدة الوصول: ' + l.shipDays) : ''
+          ].filter(Boolean).join(' • ')
+        )
+      ),
       safeDesc(l) && h('p', { style: 'font-size:13px;line-height:1.7;margin:8px 0' }, safeDesc(l)),
       (() => {
         const sr = sellerRating(l.owner);
@@ -3858,7 +3932,7 @@ function detailModal(l) {
           }, '💬 مراسلة المعلن بالتطبيق'),
           showWa && h('a', {
             cls: 'btn wa', style: 'flex:1', target: '_blank', rel: 'noopener',
-            href: `https://wa.me/${intl(sp.phone)}?text=${encodeURIComponent(`مرحباً، أستفسر عن منتجك في تطبيق لُقطة: ${l.title} (${fmt(l.price)})`)}`,
+            href: `https://wa.me/${intl(sp.phone)}?text=${encodeURIComponent(`مرحباً، أستفسر عن منتجك في تطبيق لُقطة: ${l.title} (${fmt(l.price, l.cur)})`)}`,
             on: { click: () => trackClick(l) }
           }, '📲 مراسلة عبر واتساب')
         );
@@ -3923,7 +3997,7 @@ function detailModal(l) {
                 if (!me) return openAuth('login');
                 if (l.owner === me) return toast('هذا إعلانك');
                 await st.set('orders', uid(), { lid: l.id, title: l.title, price: effPrice(l), seller: l.owner, buyer: me, method: pm, status: 'جديد', t: now() });
-                await st.set('messages', uid(), { lid: l.id, title: l.title, from: me, to: l.owner, text: `مرحباً، قمت بطلب "${l.title}" بسعر ${fmt(effPrice(l))} (${PAYS[pm]}).`, t: now() });
+                await st.set('messages', uid(), { lid: l.id, title: l.title, from: me, to: l.owner, text: `مرحباً، قمت بطلب "${l.title}" بسعر ${fmt(effPrice(l), l.cur)} (${PAYS[pm]}).`, t: now() });
                 coin();
                 chat = { lid: l.id, title: l.title, other: l.owner };
                 tab = 'msg'; modal = null;
@@ -3933,7 +4007,7 @@ function detailModal(l) {
             }, '🛒 اطلب وراسل بالتطبيق'),
             showWa && h('a', {
               cls: 'btn wa', style: 'flex:1', target: '_blank', rel: 'noopener',
-              href: `https://wa.me/${intl(sp.phone)}?text=${encodeURIComponent(`مرحباً، أود طلب منتجك من تطبيق لُقطة:\n${l.title}\nالسعر: ${fmt(effPrice(l))}`)}`
+              href: `https://wa.me/${intl(sp.phone)}?text=${encodeURIComponent(`مرحباً، أود طلب منتجك من تطبيق لُقطة:\n${l.title}\nالسعر: ${fmt(effPrice(l), l.cur)}`)}`
             }, '📲 اطلب عبر واتساب المعلن')
           );
         })()
@@ -3942,7 +4016,7 @@ function detailModal(l) {
       h('div', { cls: 'row wrap', style: 'margin-top:8px;gap:6px' },
         h('button', {
           cls: 'btn s', style: 'flex:1',
-          on: () => shareLink(BASE_PUBLIC_URL + '?ad=' + encodeURIComponent(l.id), l.title, `شاهد ${l.title} على سوق لُقطة بسعر ${fmt(effPrice(l))}`, 'تم نسخ رابط المنتج المباشر ✓')
+          on: () => shareLink(BASE_PUBLIC_URL + '?ad=' + encodeURIComponent(l.id), l.title, `شاهد ${l.title} على سوق لُقطة بسعر ${fmt(effPrice(l), l.cur)}`, 'تم نسخ رابط المنتج المباشر ✓')
         }, '🔗 مشاركة رابط المنتج'),
         h('button', {
           cls: 'btn s', style: 'flex:1',
@@ -4193,7 +4267,7 @@ function sellerModal(ownerId) {
           }, '💬 مراسلة التاجر')
         )
       ),
-      items.length ? h('div', { cls: 'grid' }, items.map(cardNew)) : h('div', { cls: 'empty' }, 'لا توجد منتجات نشطة حالياً لهذا المتجر.')
+      items.length ? h('div', { cls: items.length === 1 ? 'grid one' : 'grid' }, items.map(cardNew)) : h('div', { cls: 'empty' }, 'لا توجد منتجات نشطة حالياً لهذا المتجر.')
     )
   );
 }
