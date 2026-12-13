@@ -429,14 +429,343 @@ const CURRENCIES = {
   SAR: { sym: 'ر.س', name: 'ريال سعودي (ر.س)' },
   JOD: { sym: 'د.أ', name: 'دينار أردني (د.أ)' },
   KWD: { sym: 'د.ك', name: 'دينار كويتي (د.ك)' },
-  EUR: { sym: '€', name: 'يورو (€)' }
+  QAR: { sym: 'ر.ق', name: 'ريال قطري (ر.ق)' },
+  BHD: { sym: 'د.ب', name: 'دينار بحريني (د.ب)' },
+  OMR: { sym: 'ر.ع', name: 'ريال عماني (ر.ع)' },
+  EGP: { sym: 'ج.م', name: 'جنيه مصري (ج.م)' },
+  MAD: { sym: 'د.م', name: 'درهم مغربي (د.م)' },
+  TND: { sym: 'د.ت', name: 'دينار تونسي (د.ت)' },
+  DZD: { sym: 'د.ج', name: 'دينار جزائري (د.ج)' },
+  IRR: { sym: 'تومان', name: 'تومان إيراني' },
+  EUR: { sym: '€', name: 'يورو (€)' },
+  GBP: { sym: '£', name: 'جنيه إسترليني (£)' },
+  CNY: { sym: '¥', name: 'يوان صيني (¥)' },
+  JPY: { sym: '¥', name: 'ين ياباني (¥)' },
+  KRW: { sym: '₩', name: 'وون كوري (₩)' },
+  MYR: { sym: 'RM', name: 'رينغيت ماليزي (RM)' }
 };
-const COUNTRIES = ['العراق', 'تركيا', 'الإمارات', 'السعودية', 'الأردن', 'الكويت', 'قطر', 'مصر', 'الصين', 'أوروبا', 'أمريكا', 'دولة أخرى'];
+const COUNTRIES = [
+  'العراق', 'الإمارات', 'السعودية', 'تركيا', 'الأردن', 'الكويت', 'قطر', 'البحرين', 'عُمان',
+  'مصر', 'لبنان', 'سوريا', 'المغرب', 'تونس', 'الجزائر', 'ليبيا', 'اليمن', 'إيران',
+  'الصين', 'أمريكا', 'بريطانيا', 'ألمانيا', 'فرنسا', 'إيطاليا', 'اليابان', 'كوريا الجنوبية', 'الهند', 'ماليزيا', 'دولة أخرى'
+];
 const COUNTRY_CUR_MAP = {
-  'العراق': 'IQD', 'تركيا': 'TRY', 'الإمارات': 'AED', 'السعودية': 'SAR',
-  'الأردن': 'JOD', 'الكويت': 'KWD', 'قطر': 'USD', 'مصر': 'USD',
-  'الصين': 'USD', 'أوروبا': 'EUR', 'أمريكا': 'USD', 'دولة أخرى': 'USD'
+  'العراق': 'IQD', 'الإمارات': 'AED', 'السعودية': 'SAR', 'تركيا': 'TRY',
+  'الأردن': 'JOD', 'الكويت': 'KWD', 'قطر': 'QAR', 'البحرين': 'BHD', 'عُمان': 'OMR',
+  'مصر': 'EGP', 'لبنان': 'USD', 'سوريا': 'USD', 'المغرب': 'MAD', 'تونس': 'TND',
+  'الجزائر': 'DZD', 'ليبيا': 'USD', 'اليمن': 'USD', 'إيران': 'IRR',
+  'الصين': 'CNY', 'أمريكا': 'USD', 'بريطانيا': 'GBP', 'ألمانيا': 'EUR',
+  'فرنسا': 'EUR', 'إيطاليا': 'EUR', 'اليابان': 'JPY', 'كوريا الجنوبية': 'KRW',
+  'الهند': 'USD', 'ماليزيا': 'MYR', 'دولة أخرى': 'USD'
 };
+
+const LANGS = {
+  ar: { name: 'العربية', flag: '🇮🇶 عربي', dir: 'rtl' },
+  ku: { name: 'کوردی', flag: '☀️ کوردی', dir: 'rtl' },
+  en: { name: 'English', flag: '🌐 EN', dir: 'ltr' },
+  tr: { name: 'Türkçe', flag: '🇹🇷 TR', dir: 'ltr' },
+  fa: { name: 'فارسی', flag: '🇮🇷 فارسی', dir: 'rtl' }
+};
+const CAT_TR = {
+  'هواتف': { ku: 'مۆبایل', en: 'Phones', tr: 'Telefonlar', fa: 'موبایل' },
+  'إلكترونيات': { ku: 'ئەلیکترۆنیات', en: 'Electronics', tr: 'Elektronik', fa: 'الکترونیک' },
+  'المنزل والديكور': { ku: 'ماڵ و دیکۆر', en: 'Home & Decor', tr: 'Ev & Dekor', fa: 'خانه و دکوراسیون' },
+  'المطبخ والأواني': { ku: 'چێشتخانە و قاپوقاچاخ', en: 'Kitchen & Cookware', tr: 'Mutfak & Gereçler', fa: 'آشپزخانه و ظروف' },
+  'أجهزة كهربائية': { ku: 'ئامێری کارەبایی', en: 'Home Appliances', tr: 'Ev Aletleri', fa: 'لوازم برقی' },
+  'طاقة ومولدات': { ku: 'وزە و مۆلیدە', en: 'Solar & Generators', tr: 'Enerji & Jeneratör', fa: 'برق و ژنراتور' },
+  'أثاث': { ku: 'کەلوپەلی ناوماڵ', en: 'Furniture', tr: 'Mobilya', fa: 'مبلمان' },
+  'سيارات': { ku: 'ئۆتۆمبێل', en: 'Cars', tr: 'Arabalar', fa: 'خودرو' },
+  'دراجات وتنقل': { ku: 'ماتۆڕ و گواستنەوە', en: 'Bikes & Scooters', tr: 'Motosiklet', fa: 'موتور و دوچرخه' },
+  'ملابس': { ku: 'جلوبەرگ', en: 'Clothing', tr: 'Giyim', fa: 'پوشاک' },
+  'أحذية وحقائب': { ku: 'پێڵاو و جانتا', en: 'Shoes & Bags', tr: 'Ayakkabı & Çanta', fa: 'کفش و کیف' },
+  'ساعات وإكسسوارات': { ku: 'کاتژمێر و ئێکسسوار', en: 'Watches & Accessories', tr: 'Saat & Aksesuar', fa: 'ساعت و اکسسوری' },
+  'تجميل وعناية': { ku: 'جوانکاری و چاودێری', en: 'Beauty & Care', tr: 'Güzellik & Bakım', fa: 'زیبایی و مراقبت' },
+  'عطور وهدايا': { ku: 'بۆن و دیاری', en: 'Perfumes & Gifts', tr: 'Parfüm & Hediye', fa: 'عطر و هدیه' },
+  'أطفال وألعاب': { ku: 'منداڵ و یاری', en: 'Kids & Toys', tr: 'Çocuk & Oyuncak', fa: 'کودک و اسباب‌بازی' },
+  'عقارات': { ku: 'خانووبەرە', en: 'Real Estate', tr: 'Emlak', fa: 'املاک' },
+  'رياضة ولياقة': { ku: 'وەرزش و لەشجوانی', en: 'Sports & Fitness', tr: 'Spor & Fitness', fa: 'ورزش و تناسب' },
+  'رحلات وتخييم': { ku: 'گەشت و کەمپینگ', en: 'Camping & Travel', tr: 'Kamp & Seyahat', fa: 'سفر و کمپینگ' },
+  'تصوير وصوتيات': { ku: 'وێنەگرتن و دەنگ', en: 'Photo & Audio', tr: 'Foto & Ses', fa: 'عکاسی و صدا' },
+  'آلات موسيقية': { ku: 'ئامێری مۆسیقا', en: 'Musical Instruments', tr: 'Müzik Aletleri', fa: 'آلات موسیقی' },
+  'كتب وقرطاسية': { ku: 'کتێب و پەڕاوگە', en: 'Books & Stationery', tr: 'Kitap & Kırtasiye', fa: 'کتاب و نوشت‌افزار' },
+  'فنون وحرف': { ku: 'هونەر و دەستکرد', en: 'Arts & Crafts', tr: 'Sanat & El İşi', fa: 'هنر و صنایع دستی' },
+  'سوبرماركت ومواد غذائية': { ku: 'سۆپەرمارکێت و خواردن', en: 'Grocery & Food', tr: 'Market & Gıda', fa: 'سوپرمارکت و غذا' },
+  'تنظيف ومنزلية': { ku: 'پاککەرەوە و ماڵەوە', en: 'Cleaning Supplies', tr: 'Temizlik Ürünleri', fa: 'مواد شوینده' },
+  'صحة ومستلزمات طبية': { ku: 'تەندروستی و پزیشکی', en: 'Health & Medical', tr: 'Sağlık & Medikal', fa: 'سلامت و پزشکی' },
+  'حديقة وزراعة': { ku: 'باخچە و کشتوکاڵ', en: 'Garden & Farming', tr: 'Bahçe & Tarım', fa: 'باغچه و کشاورزی' },
+  'حيوانات ومستلزماتها': { ku: 'ئاژەڵ و پێداویستییەکانی', en: 'Pets & Supplies', tr: 'Evcil Hayvan', fa: 'حیوانات خانگی' },
+  'تجهيزات مطاعم ومتاجر': { ku: 'پێداویستی چێشتخانە و کۆگا', en: 'Commercial & Kitchen', tr: 'Restoran & Mağaza', fa: 'تجهیزات فروشگاهی' },
+  'عدد ومعدات': { ku: 'ئامراز و کەرەستە', en: 'Tools & Hardware', tr: 'Alet & Hırdavat', fa: 'ابزار و یراق' },
+  'مواد بناء وسباكة': { ku: 'کەرەستەی بیناسازی', en: 'Construction & Plumbing', tr: 'İnşaat & Tesisat', fa: 'مصالح ساختمانی' },
+  'تحف ومقتنيات': { ku: 'ئەنتیک و یادگاری', en: 'Antiques & Collectibles', tr: 'Antika & Koleksiyon', fa: 'عتیقه و کلکسیون' },
+  'خدمات': { ku: 'خزمەتگوزارییەکان', en: 'Services', tr: 'Hizmetler', fa: 'خدمات' },
+  'وظائف': { ku: 'هەلی کار', en: 'Jobs', tr: 'İş İlanları', fa: 'استخدام' },
+  'أخرى': { ku: 'هی تر', en: 'Other', tr: 'Diğer', fa: 'سایر' }
+};
+const CITY_TR = {
+  'بغداد': { ku: 'بەغدا', en: 'Baghdad', tr: 'Bağdat', fa: 'بغداد' },
+  'البصرة': { ku: 'بەسرە', en: 'Basra', tr: 'Basra', fa: 'بصره' },
+  'الموصل': { ku: 'مووسڵ', en: 'Mosul', tr: 'Musul', fa: 'موصل' },
+  'أربيل': { ku: 'هەولێر', en: 'Erbil', tr: 'Erbil', fa: 'اربیل' },
+  'النجف': { ku: 'نەجەف', en: 'Najaf', tr: 'Necef', fa: 'نجف' },
+  'كربلاء': { ku: 'کەربەلا', en: 'Karbala', tr: 'Kerbela', fa: 'کربلا' },
+  'السليمانية': { ku: 'سلێمانی', en: 'Sulaymaniyah', tr: 'Süleymaniye', fa: 'سلیمانیه' },
+  'كركوك': { ku: 'کەرکووک', en: 'Kirkuk', tr: 'Kerkük', fa: 'کرکوک' },
+  'الأنبار': { ku: 'ئەنبار', en: 'Anbar', tr: 'Anbar', fa: 'انبار' },
+  'ديالى': { ku: 'دیالە', en: 'Diyala', tr: 'Diyala', fa: 'دیالی' },
+  'ذي قار': { ku: 'زیقار', en: 'Dhi Qar', tr: 'Zikar', fa: 'ذی‌قار' },
+  'بابل': { ku: 'بابل', en: 'Babylon', tr: 'Babil', fa: 'بابل' },
+  'ميسان': { ku: 'میسان', en: 'Maysan', tr: 'Misan', fa: 'میسان' },
+  'واسط': { ku: 'واست', en: 'Wasit', tr: 'Vasit', fa: 'واسط' },
+  'صلاح الدين': { ku: 'سەلاحەدین', en: 'Saladin', tr: 'Selahaddin', fa: 'صلاح‌الدین' },
+  'دهوك': { ku: 'دهۆک', en: 'Duhok', tr: 'Duhok', fa: 'دهوک' },
+  'الديوانية': { ku: 'دیوانییە', en: 'Diwaniyah', tr: 'Divaniye', fa: 'دیوانیه' },
+  'المثنى': { ku: 'موسەنا', en: 'Muthanna', tr: 'Musenna', fa: 'مثنی' }
+};
+const COUNTRY_TR = {
+  'العراق': { ku: 'عێراق', en: 'Iraq', tr: 'Irak', fa: 'عراق' },
+  'الإمارات': { ku: 'ئیمارات', en: 'UAE', tr: 'BAE', fa: 'امارات' },
+  'السعودية': { ku: 'سعودیە', en: 'Saudi Arabia', tr: 'Suudi Arabistan', fa: 'عربستان' },
+  'تركيا': { ku: 'تورکیا', en: 'Turkey', tr: 'Türkiye', fa: 'ترکیه' },
+  'الأردن': { ku: 'ئوردن', en: 'Jordan', tr: 'Ürdün', fa: 'اردن' },
+  'الكويت': { ku: 'کوێت', en: 'Kuwait', tr: 'Kuveyt', fa: 'کویت' },
+  'قطر': { ku: 'قەتەر', en: 'Qatar', tr: 'Katar', fa: 'قطر' },
+  'البحرين': { ku: 'بەحرەین', en: 'Bahrain', tr: 'Bahreyn', fa: 'بحرین' },
+  'عُمان': { ku: 'عومان', en: 'Oman', tr: 'Umman', fa: 'عمان' },
+  'مصر': { ku: 'میسر', en: 'Egypt', tr: 'Mısır', fa: 'مصر' },
+  'لبنان': { ku: 'لوبنان', en: 'Lebanon', tr: 'Lübnan', fa: 'لبنان' },
+  'سوريا': { ku: 'سوریا', en: 'Syria', tr: 'Suriye', fa: 'سوریه' },
+  'المغرب': { ku: 'مەغریب', en: 'Morocco', tr: 'Fas', fa: 'مراکش' },
+  'تونس': { ku: 'تونس', en: 'Tunisia', tr: 'Tunus', fa: 'تونس' },
+  'الجزائر': { ku: 'جەزائیر', en: 'Algeria', tr: 'Cezayir', fa: 'الجزایر' },
+  'ليبيا': { ku: 'لیبیا', en: 'Libya', tr: 'Libya', fa: 'لیبی' },
+  'اليمن': { ku: 'یەمەن', en: 'Yemen', tr: 'Yemen', fa: 'یمن' },
+  'إيران': { ku: 'ئێران', en: 'Iran', tr: 'İran', fa: 'ایران' },
+  'الصين': { ku: 'چین', en: 'China', tr: 'Çin', fa: 'چین' },
+  'أمريكا': { ku: 'ئەمریکا', en: 'USA', tr: 'ABD', fa: 'آمریکا' },
+  'بريطانيا': { ku: 'بەریتانیا', en: 'UK', tr: 'İngiltere', fa: 'بریتانیا' },
+  'ألمانيا': { ku: 'ئەڵمانیا', en: 'Germany', tr: 'Almanya', fa: 'آلمان' },
+  'فرنسا': { ku: 'فەرەنسا', en: 'France', tr: 'Fransa', fa: 'فرانسه' },
+  'إيطاليا': { ku: 'ئیتاڵیا', en: 'Italy', tr: 'İtalya', fa: 'ایتالیا' },
+  'اليابان': { ku: 'ژاپۆن', en: 'Japan', tr: 'Japonya', fa: 'ژاپن' },
+  'كوريا الجنوبية': { ku: 'کۆریای باشوور', en: 'South Korea', tr: 'Güney Kore', fa: 'کره جنوبی' },
+  'الهند': { ku: 'هیندستان', en: 'India', tr: 'Hindistan', fa: 'هند' },
+  'ماليزيا': { ku: 'مالیزیا', en: 'Malaysia', tr: 'Malezya', fa: 'مالزی' },
+  'دولة أخرى': { ku: 'وڵاتێکی تر', en: 'Other Country', tr: 'Diğer Ülke', fa: 'کشور دیگر' }
+};
+const COND_TR = {
+  'جديد': { ku: 'نوێ', en: 'New', tr: 'Sıfır', fa: 'نو' },
+  'مستعمل': { ku: 'بەکارهاتوو', en: 'Used', tr: 'İkinci El', fa: 'کارکرده' },
+  'وظيفة': { ku: 'هەلی کار', en: 'Job', tr: 'İş', fa: 'استخدام' }
+};
+const PAY_TR = {
+  cod: { ku: '💵 پارەدان لە کاتی وەرگرتن', en: '💵 Cash on Delivery', tr: '💵 Kapıda Ödeme', fa: '💵 پرداخت در محل' },
+  qi: { ku: '💳 کی کارت (Qi Card)', en: '💳 Qi Card', tr: '💳 Qi Card', fa: '💳 کی کارت' },
+  mc: { ku: '💳 ماستەرکارد / ڤیزا', en: '💳 Mastercard / Visa', tr: '💳 Mastercard / Visa', fa: '💳 مسترکارت / ویزا' },
+  zain: { ku: '📲 زەین کاش', en: '📲 ZainCash', tr: '📲 ZainCash', fa: '📲 زین‌کش' },
+  fib: { ku: '🏦 حەواڵەی بانکی / FIB', en: '🏦 Bank / FIB', tr: '🏦 Banka / FIB', fa: '🏦 حواله بانکی / FIB' }
+};
+
+const I18N = {
+  ar: {
+    brandTitle: 'لُقطة', brandSub: 'سوق العراق الذكي', searchPh: 'ابحث عن منتج، قسم، محافظة...',
+    tabHome: '🏪 السوق العام', tabWanted: '🔍 مطلوب للشراء', tabFav: '❤️ المفضلة',
+    tabMine: '📊 إعلاناتي', tabOrd: '🛒 الطلبات', tabMsg: '💬 المحادثات', tabPlan: '⭐ باقة التاجر',
+    stories: '⭐ ستوري التجار والمعتمدين', sellerCount: 'تاجر', all: 'الكل', allCond: 'كل الحالات', allCity: 'كل المحافظات',
+    newOnly: 'جديد فقط', usedOnly: 'مستعمل فقط', newest: 'الأحدث', lowP: 'الأقل سعراً', highP: 'الأعلى سعراً',
+    minPPh: 'السعر من', maxPPh: 'السعر إلى', discChip: '🔥 العروض والخصومات', merchChip: '⭐ تجار موثوقين فقط', intlChip: '✈️ متاجر وشحن دولي',
+    clearF: '✕ مسح الفلتر', detBtn: 'التفاصيل والطلب', trusted: 'تاجر موثوق', qtyWord: 'الكمية',
+    addBtn: 'أضف إعلان ⊕', loginBtn: '🔑 دخول / تسجيل',
+    navHome: 'السوق', navFav: 'المفضلة', navAdd: 'نشر', navMsg: 'رسائل', navMe: 'حسابي', navIn: 'دخول',
+    heroBadge: '✨ سوق العراق المفتوح + الدفع عند الاستلام + الدروب شوبنغ',
+    heroTitle: 'أهلاً بك في لُقطة — بيع واشتري بلقطة',
+    heroSub: 'للمستخدم العادي: 5 إعلانات أسبوعياً (تُحذف بعد شهر). للتاجر المميز: 15 منتجاً يومياً تبقى دائمة وتظهر في خانة التجار الموثوقين.',
+    installBtn: '📲 تنزيل التطبيق', shareBtn: '📤 مشاركة التطبيق', notifBtn: '🔔 تفعيل الإشعارات',
+    showing: 'عرض', productWord: 'منتج', loadingProducts: '⏳ جاري تحميل المنتجات من السوق...', noProducts: 'لا توجد منتجات مطابقة حالياً.',
+    loadMore: '👇 عرض المزيد', salaryNeg: 'الراتب حسب الاتفاق', freeDeliv: 'مجاني',
+    favTitle: '❤️ المفضلة', favEmpty: 'قائمة المفضلة فارغة. اضغط 🤍 على أي منتج لحفظه هنا.',
+    ordTitle: '🛒 الطلبات', ordBuy: 'مشترياتي', ordSell: 'طلبات واردة على إعلاناتي', ordEmpty: 'لا توجد طلبات حالياً.',
+    mineTitle: '📊 إعلاناتي وإحصائياتي', addTitle: '➕ إضافة إعلان جديد', editTitle: '✏️ تعديل الإعلان',
+    wantedTitle: '🔍 مطلوب للشراء — اطلب أي غرض والتجار يراسلونك',
+    wantedSub: 'اكتب الغرض اللي تدور عليه وميزانيتك، وأصحاب المحلات أو البائعين راح يقدمون لك عروضهم مباشرة.',
+    wantedPh: 'شنو الغرض المطلوب؟ (مثلاً: أيفون 13 برو نظيف)', budgetPh: 'الميزانية التقريبية', wantedDescPh: 'المواصفات أو التفاصيل المطلوبة (اختياري)...',
+    wantedPostBtn: '📢 نشر طلب الشراء', wantedEmpty: 'لا توجد طلبات شراء حالياً. كن أول من يطلب غرضاً!',
+    haveItemBtn: '💬 عندي هذا الغرض (تواصل)', closeWantedBtn: '✅ تم التوفير',
+    shareAdBtn: '🔗 مشاركة رابط المنتج', sellerStoreBtn: '🏪 زيارة متجر التاجر', shareStoreBtn: '🔗 مشاركة رابط المتجر',
+    chatSellerBtn: '💬 مراسلة التاجر', orderChatBtn: '🛒 اطلب وراسل بالتطبيق', orderWaBtn: '📲 اطلب عبر واتساب المعلن',
+    reportAdBtn: '🚩 إبلاغ عن إعلان مخالف', sellerStoreTitle: '🏪 متجر', rateSellerLbl: 'قيّم البائع:',
+    privacyLink: 'سياسة الخصوصية والشروط', supportLink: 'الدعم الفني واتساب', footerRights: '© 2026 لُقطة – سوق العراق الذكي'
+  },
+  ku: {
+    brandTitle: 'لوقتا', brandSub: 'بازاڕی زیرەکی عێراق', searchPh: 'بگەڕێ بۆ کاڵا، بەش، پارێزگا...',
+    tabHome: '🏪 بازاڕی گشتی', tabWanted: '🔍 داواکراو بۆ کڕین', tabFav: '❤️ دڵخوازەکان',
+    tabMine: '📊 ڕیکلامەکانم', tabOrd: '🛒 داواکارییەکان', tabMsg: '💬 چاتەکان', tabPlan: '⭐ پاکێجی بازرگان',
+    stories: '⭐ ستۆری بازرگانە متمانەپێکراوەکان', sellerCount: 'بازرگان', all: 'هەموو', allCond: 'هەموو بارودۆخێک', allCity: 'هەموو پارێزگاکان',
+    newOnly: 'تەنها نوێ', usedOnly: 'تەنها بەکارهاتوو', newest: 'نوێترین', lowP: 'کەمترین نرخ', highP: 'بەرزترین نرخ',
+    minPPh: 'نرخ لە', maxPPh: 'نرخ تا', discChip: '🔥 داشکاندنەکان', merchChip: '⭐ بازرگانی متمانەپێکراو', intlChip: '✈️ کۆگای نێودەوڵەتی',
+    clearF: '✕ سڕینەوەی فلتەر', detBtn: 'وردەکاری و داواکردن', trusted: 'بازرگانی متمانەپێکراو', qtyWord: 'بڕ',
+    addBtn: 'ڕیکلام زیادبکە ⊕', loginBtn: '🔑 چوونەژوورەوە',
+    navHome: 'بازاڕ', navFav: 'دڵخواز', navAdd: 'بڵاوکردنەوە', navMsg: 'نامە', navMe: 'هەژمار', navIn: 'چوونەژوورەوە',
+    heroBadge: '✨ بازاڕی کراوەی عێراق + پارەدان لە کاتی وەرگرتن',
+    heroTitle: 'بەخێربێیت بۆ لوقتا — بە ئاسانی بکڕە و بفرۆشە',
+    heroSub: 'بۆ بەکارهێنەری ئاسایی: 5 ڕیکلامی هەفتانە بەخۆڕایی. بۆ بازرگانی تایبەت: 15 کاڵا ڕۆژانە و بەردەوام لە ستۆریدا.',
+    installBtn: '📲 دابەزاندنی ئەپ', shareBtn: '📤 هاوبەشکردنی ئەپ', notifBtn: '🔔 چالاککردنی ئاگاداری',
+    showing: 'پیشاندان', productWord: 'کاڵا', loadingProducts: '⏳ کاڵاکان لە بازاڕەوە باردەکرێن...', noProducts: 'هیچ کاڵایەکی گونجاو نەدۆزرایەوە.',
+    loadMore: '👇 پیشاندانی زیاتر', salaryNeg: 'مووچە بەپێی ڕێککەوتن', freeDeliv: 'بەخۆڕایی',
+    favTitle: '❤️ لیستی دڵخوازەکان', favEmpty: 'لیستی دڵخوازەکان بەتاڵە. پەنجە بنێ بە 🤍 لەسەر هەر کاڵایەک.',
+    ordTitle: '🛒 داواکارییەکان', ordBuy: 'کڕینەکانم', ordSell: 'داواکارییە هاتووەکان', ordEmpty: 'هیچ داواکارییەک نییە.',
+    mineTitle: '📊 ڕیکلام و ئامارەکانم', addTitle: '➕ زیادکردنی ڕیکلامی نوێ', editTitle: '✏️ دەستکاریکردنی ڕیکلام',
+    wantedTitle: '🔍 داواکراو بۆ کڕین — هەر شتێکت دەوێت داوای بکە',
+    wantedSub: 'ناوی ئەو کاڵایە بنووسە کە بەدوایدا دەگەڕێیت و بازرگانەکان ڕاستەوخۆ ئۆفەرت بۆ دەنێرن.',
+    wantedPh: 'چ کاڵایەکت دەوێت؟ (نموونە: ئایفۆن ١٣ پرۆ)', budgetPh: 'بودجەی مەزەندەکراو', wantedDescPh: 'وردەکاری یان تایبەتمەندی (ئارەزوومەندانە)...',
+    wantedPostBtn: '📢 بڵاوکردنەوەی داواکاری', wantedEmpty: 'هیچ داواکارییەک نییە. ببە یەکەم کەس!',
+    haveItemBtn: '💬 ئەم کاڵایەم هەیە (پەیوەندی)', closeWantedBtn: '✅ دابینکرا',
+    shareAdBtn: '🔗 هاوبەشکردنی بەستەری کاڵا', sellerStoreBtn: '🏪 سەردانی کۆگای بازرگان', shareStoreBtn: '🔗 هاوبەشکردنی کۆگا',
+    chatSellerBtn: '💬 نامە ناردن بۆ بازرگان', orderChatBtn: '🛒 داواکردن و چات', orderWaBtn: '📲 داواکردن بە واتساپ',
+    reportAdBtn: '🚩 سکاڵا لە ڕیکلام', sellerStoreTitle: '🏪 کۆگای', rateSellerLbl: 'هەڵسەنگاندنی فرۆشیار:',
+    privacyLink: 'سیاسەتی پاراستنی نهێنی', supportLink: 'پشتگیری واتساپ', footerRights: '© 2026 لوقتا – بازاڕی زیرەکی عێراق'
+  },
+  en: {
+    brandTitle: 'Luqta', brandSub: 'Iraq Smart Marketplace', searchPh: 'Search product, category, city...',
+    tabHome: '🏪 Market', tabWanted: '🔍 Wanted', tabFav: '❤️ Favorites',
+    tabMine: '📊 My Ads', tabOrd: '🛒 Orders', tabMsg: '💬 Chats', tabPlan: '⭐ Merchant Plan',
+    stories: '⭐ Verified Seller Stories', sellerCount: 'sellers', all: 'All', allCond: 'All Conditions', allCity: 'All Cities',
+    newOnly: 'New Only', usedOnly: 'Used Only', newest: 'Newest', lowP: 'Lowest Price', highP: 'Highest Price',
+    minPPh: 'Min Price', maxPPh: 'Max Price', discChip: '🔥 Deals & Discounts', merchChip: '⭐ Verified Sellers', intlChip: '✈️ International Stores',
+    clearF: '✕ Clear Filter', detBtn: 'Details & Order', trusted: 'Verified', qtyWord: 'Qty',
+    addBtn: 'Post Ad ⊕', loginBtn: '🔑 Login / Sign Up',
+    navHome: 'Market', navFav: 'Saved', navAdd: 'Post', navMsg: 'Chat', navMe: 'Profile', navIn: 'Login',
+    heroBadge: '✨ Iraq Open Market + Cash on Delivery + Dropshipping',
+    heroTitle: 'Welcome to Luqta — Buy & Sell in Seconds',
+    heroSub: 'Regular users: 5 free weekly ads (30 days). Verified Merchants: 15 daily permanent ads + top Stories spotlight.',
+    installBtn: '📲 Install App', shareBtn: '📤 Share App', notifBtn: '🔔 Enable Alerts',
+    showing: 'Showing', productWord: 'items', loadingProducts: '⏳ Loading products from market...', noProducts: 'No matching products found.',
+    loadMore: '👇 Load More', salaryNeg: 'Salary negotiable', freeDeliv: 'Free',
+    favTitle: '❤️ Favorites', favEmpty: 'Your favorites list is empty. Tap 🤍 on any product to save it here.',
+    ordTitle: '🛒 Orders', ordBuy: 'My Purchases', ordSell: 'Incoming Orders', ordEmpty: 'No orders yet.',
+    mineTitle: '📊 My Ads & Stats', addTitle: '➕ Post New Ad', editTitle: '✏️ Edit Ad',
+    wantedTitle: '🔍 Wanted to Buy — Request Anything & Get Offers',
+    wantedSub: 'Post what you are looking for with your budget, and sellers will message you with offers directly.',
+    wantedPh: 'What are you looking for? (e.g. iPhone 13 Pro)', budgetPh: 'Approx. Budget', wantedDescPh: 'Specifications or details (optional)...',
+    wantedPostBtn: '📢 Post Request', wantedEmpty: 'No buyer requests yet. Be the first to post one!',
+    haveItemBtn: '💬 I Have This (Contact)', closeWantedBtn: '✅ Fulfilled',
+    shareAdBtn: '🔗 Share Product Link', sellerStoreBtn: '🏪 Visit Seller Store', shareStoreBtn: '🔗 Share Store Link',
+    chatSellerBtn: '💬 Message Seller', orderChatBtn: '🛒 Order & Chat', orderWaBtn: '📲 Order via WhatsApp',
+    reportAdBtn: '🚩 Report Ad', sellerStoreTitle: '🏪 Store:', rateSellerLbl: 'Rate Seller:',
+    privacyLink: 'Privacy Policy & Terms', supportLink: 'WhatsApp Support', footerRights: '© 2026 Luqta – Iraq Smart Marketplace'
+  },
+  tr: {
+    brandTitle: 'Luqta', brandSub: 'Akıllı Irak Pazarı', searchPh: 'Ürün, kategori, şehir ara...',
+    tabHome: '🏪 Pazar', tabWanted: '🔍 Arananlar', tabFav: '❤️ Favoriler',
+    tabMine: '📊 İlanlarım', tabOrd: '🛒 Siparişler', tabMsg: '💬 Mesajlar', tabPlan: '⭐ Mağaza Paketi',
+    stories: '⭐ Onaylı Satıcı Hikayeleri', sellerCount: 'satıcı', all: 'Tümü', allCond: 'Tüm Durumlar', allCity: 'Tüm Şehirler',
+    newOnly: 'Sadece Sıfır', usedOnly: 'Sadece İkinci El', newest: 'En Yeni', lowP: 'En Düşük Fiyat', highP: 'En Yüksek Fiyat',
+    minPPh: 'Min Fiyat', maxPPh: 'Max Fiyat', discChip: '🔥 İndirimler', merchChip: '⭐ Onaylı Satıcılar', intlChip: '✈️ Uluslararası Kargo',
+    clearF: '✕ Filtreyi Temizle', detBtn: 'Detay & Sipariş', trusted: 'Onaylı', qtyWord: 'Adet',
+    addBtn: 'İlan Ver ⊕', loginBtn: '🔑 Giriş / Kayıt',
+    navHome: 'Pazar', navFav: 'Favori', navAdd: 'İlan Ver', navMsg: 'Mesaj', navMe: 'Hesap', navIn: 'Giriş',
+    heroBadge: '✨ Irak Açık Pazarı + Kapıda Ödeme + Dropshipping',
+    heroTitle: 'Luqta’ya Hoş Geldiniz — Saniyeler İçinde Al & Sat',
+    heroSub: 'Standart kullanıcılar: haftalık 5 ücretsiz ilan. Onaylı Mağazalar: günlük 15 kalıcı ilan + üst Hikayeler vitrini.',
+    installBtn: '📲 Uygulamayı Yükle', shareBtn: '📤 Uygulamayı Paylaş', notifBtn: '🔔 Bildirimleri Aç',
+    showing: 'Gösterilen', productWord: 'ürün', loadingProducts: '⏳ Ürünler yükleniyor...', noProducts: 'Eşleşen ürün bulunamadı.',
+    loadMore: '👇 Daha Fazla Göster', salaryNeg: 'Maaş anlaşmalı', freeDeliv: 'Ücretsiz',
+    favTitle: '❤️ Favoriler', favEmpty: 'Favori listeniz boş. Kaydetmek için herhangi bir üründe 🤍 simgesine dokunun.',
+    ordTitle: '🛒 Siparişler', ordBuy: 'Satın Aldıklarım', ordSell: 'Gelen Siparişler', ordEmpty: 'Henüz sipariş yok.',
+    mineTitle: '📊 İlanlarım ve İstatistikler', addTitle: '➕ Yeni İlan Ver', editTitle: '✏️ İlanı Düzenle',
+    wantedTitle: '🔍 Arananlar — İstediğin Ürünü Yaz, Satıcılar Sana Ulaşsın',
+    wantedSub: 'Aradığınız ürünü ve bütçenizi yazın, mağazalar size doğrudan teklif göndersin.',
+    wantedPh: 'Ne arıyorsunuz? (ör. iPhone 13 Pro)', budgetPh: 'Tahmini Bütçe', wantedDescPh: 'Özellikler veya detaylar (isteğe bağlı)...',
+    wantedPostBtn: '📢 Talebi Yayınla', wantedEmpty: 'Henüz alıcı talebi yok. İlk siz olun!',
+    haveItemBtn: '💬 Bende Var (İletişim)', closeWantedBtn: '✅ Tamamlandı',
+    shareAdBtn: '🔗 Ürün Linkini Paylaş', sellerStoreBtn: '🏪 Satıcı Mağazasını Gör', shareStoreBtn: '🔗 Mağaza Linkini Paylaş',
+    chatSellerBtn: '💬 Satıcıya Mesaj At', orderChatBtn: '🛒 Sipariş Ver & Sohbet', orderWaBtn: '📲 WhatsApp ile Sipariş',
+    reportAdBtn: '🚩 İlanı Şikayet Et', sellerStoreTitle: '🏪 Mağaza:', rateSellerLbl: 'Satıcıyı Puanla:',
+    privacyLink: 'Gizlilik Politikası ve Şartlar', supportLink: 'WhatsApp Destek', footerRights: '© 2026 Luqta – Akıllı Irak Pazarı'
+  },
+  fa: {
+    brandTitle: 'لُقطه', brandSub: 'بازار هوشمند عراق', searchPh: 'جستجوی کالا، دسته‌بندی، شهر...',
+    tabHome: '🏪 بازار عمومی', tabWanted: '🔍 درخواست خرید', tabFav: '❤️ علاقه‌مندی‌ها',
+    tabMine: '📊 آگهی‌های من', tabOrd: '🛒 سفارش‌ها', tabMsg: '💬 گفتگوها', tabPlan: '⭐ پکیج فروشنده',
+    stories: '⭐ استوری فروشندگان معتبر', sellerCount: 'فروشنده', all: 'همه', allCond: 'همه وضعیت‌ها', allCity: 'همه شهرها',
+    newOnly: 'فقط نو', usedOnly: 'فقط کارکرده', newest: 'جدیدترین', lowP: 'ارزان‌ترین', highP: 'گران‌ترین',
+    minPPh: 'حداقل قیمت', maxPPh: 'حداکثر قیمت', discChip: '🔥 تخفیف‌ها', merchChip: '⭐ فروشندگان معتبر', intlChip: '✈️ فروشگاه‌های بین‌المللی',
+    clearF: '✕ پاک کردن فیلتر', detBtn: 'جزئیات و سفارش', trusted: 'معتبر', qtyWord: 'تعداد',
+    addBtn: 'ثبت آگهی ⊕', loginBtn: '🔑 ورود / ثبت‌نام',
+    navHome: 'بازار', navFav: 'علاقه‌مندی', navAdd: 'ثبت', navMsg: 'پیام', navMe: 'پروفایل', navIn: 'ورود',
+    heroBadge: '✨ بازار آزاد عراق + پرداخت در محل + دراپ‌شیپینگ',
+    heroTitle: 'به لُقطه خوش آمدید — خرید و فروش سریع',
+    heroSub: 'کاربر عادی: ۵ آگهی رایگان هفتگی. فروشنده ویژه: ۱۵ محصول روزانه دائمی + نمایش در استوری.',
+    installBtn: '📲 نصب اپلیکیشن', shareBtn: '📤 اشتراک‌گذاری', notifBtn: '🔔 فعال‌سازی اعلان‌ها',
+    showing: 'نمایش', productWord: 'کالا', loadingProducts: '⏳ در حال بارگذاری محصولات...', noProducts: 'محصولی یافت نشد.',
+    loadMore: '👇 نمایش بیشتر', salaryNeg: 'حقوق توافقی', freeDeliv: 'رایگان',
+    favTitle: '❤️ علاقه‌مندی‌ها', favEmpty: 'لیست علاقه‌مندی‌ها خالی است. برای ذخیره روی 🤍 بزنید.',
+    ordTitle: '🛒 سفارش‌ها', ordBuy: 'خریدهای من', ordSell: 'سفارش‌های دریافتی', ordEmpty: 'سفارشی ثبت نشده است.',
+    mineTitle: '📊 آگهی‌ها و آمار من', addTitle: '➕ ثبت آگهی جدید', editTitle: '✏️ ویرایش آگهی',
+    wantedTitle: '🔍 درخواست خرید — کالای مورد نظر خود را بنویسید',
+    wantedSub: 'کالای مورد نیاز و بودجه خود را ثبت کنید تا فروشندگان مستقیم به شما پیشنهاد بدهند.',
+    wantedPh: 'چه کالایی نیاز دارید؟', budgetPh: 'بودجه تقریبی', wantedDescPh: 'توضیحات بیشتر (اختیاری)...',
+    wantedPostBtn: '📢 ثبت درخواست خرید', wantedEmpty: 'هنوز درخواستی ثبت نشده است.',
+    haveItemBtn: '💬 این کالا را دارم (تماس)', closeWantedBtn: '✅ تامین شد',
+    shareAdBtn: '🔗 اشتراک لینک محصول', sellerStoreBtn: '🏪 مشاهده فروشگاه', shareStoreBtn: '🔗 اشتراک لینک فروشگاه',
+    chatSellerBtn: '💬 پیام به فروشنده', orderChatBtn: '🛒 سفارش و گفتگو', orderWaBtn: '📲 سفارش از طریق واتساپ',
+    reportAdBtn: '🚩 گزارش آگهی', sellerStoreTitle: '🏪 فروشگاه:', rateSellerLbl: 'امتیاز به فروشنده:',
+    privacyLink: 'حریم خصوصی و قوانین', supportLink: 'پشتیبانی واتساپ', footerRights: '© 2026 لُقطه – بازار هوشمند عراق'
+  }
+};
+let uiLang = 'ar';
+try { uiLang = localStorage.getItem('lq_lang') || 'ar'; } catch (e) {}
+if (!LANGS[uiLang]) uiLang = 'ar';
+const tr = k => (I18N[uiLang] && I18N[uiLang][k]) || I18N.ar[k] || k;
+const catLabel = c => (uiLang !== 'ar' && CAT_TR[c] && CAT_TR[c][uiLang]) || c;
+const cityLabel = c => (uiLang !== 'ar' && CITY_TR[c] && CITY_TR[c][uiLang]) || c;
+const countryLabel = c => (uiLang !== 'ar' && COUNTRY_TR[c] && COUNTRY_TR[c][uiLang]) || c;
+const condLabel = c => (uiLang !== 'ar' && COND_TR[c] && COND_TR[c][uiLang]) || c;
+const payLabel = k => (uiLang !== 'ar' && PAY_TR[k] && PAY_TR[k][uiLang]) || PAYS[k] || k;
+function applyLangDir() {
+  const cfg = LANGS[uiLang] || LANGS.ar;
+  document.documentElement.dir = cfg.dir;
+  document.documentElement.lang = uiLang;
+}
+applyLangDir();
+
+const _trCache = (() => {
+  try { return JSON.parse(localStorage.getItem('lq_tr_cache') || '{}'); } catch (e) { return {}; }
+})();
+const _trInflight = new Set();
+const TR_TARGET_MAP = { ar: 'ar', ku: 'ckb', en: 'en', tr: 'tr', fa: 'fa' };
+function trDyn(el, orig) {
+  if (!el || !orig || uiLang === 'ar') return el;
+  const raw = String(orig).trim();
+  if (!raw || raw.length < 2) return el;
+  const tl = TR_TARGET_MAP[uiLang] || uiLang;
+  const key = tl + '|' + raw;
+  if (_trCache[key]) {
+    el.textContent = _trCache[key];
+    return el;
+  }
+  if (_trInflight.has(key)) return el;
+  _trInflight.add(key);
+  fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=' + encodeURIComponent(tl) + '&dt=t&q=' + encodeURIComponent(raw.slice(0, 800)))
+    .then(r => r.ok ? r.json() : null)
+    .then(j => {
+      _trInflight.delete(key);
+      if (!Array.isArray(j) || !Array.isArray(j[0])) return;
+      const out = j[0].map(p => (p && p[0]) || '').join('').trim();
+      if (out) {
+        _trCache[key] = out;
+        try {
+          const keys = Object.keys(_trCache);
+          if (keys.length > 250) delete _trCache[keys[0]];
+          localStorage.setItem('lq_tr_cache', JSON.stringify(_trCache));
+        } catch (e) {}
+        if (el.isConnected) el.textContent = out;
+      }
+    })
+    .catch(() => { _trInflight.delete(key); });
+  return el;
+}
+
 const CITIES = ['بغداد','البصرة','الموصل','أربيل','النجف','كربلاء','السليمانية','كركوك','الأنبار','ديالى','ذي قار','بابل','ميسان','واسط','صلاح الدين','دهوك','الديوانية','المثنى'];
 const PAYS = {
   cod:'💵 الدفع عند الاستلام',
@@ -482,7 +811,7 @@ const h = (t, a = {}, ...k) => {
 const fmt = (n, cur = 'IQD') => {
   const v = Number(n || 0).toLocaleString('en-US');
   const c = CURRENCIES[cur] || CURRENCIES.IQD;
-  return (cur === 'USD' || cur === 'EUR') ? (c.sym + v) : (v + ' ' + c.sym);
+  return ['USD', 'EUR', 'GBP', 'CNY', 'JPY', 'KRW'].includes(cur) ? (c.sym + v) : (v + ' ' + c.sym);
 };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const now = () => Date.now();
@@ -531,7 +860,7 @@ let atab = 'drop';
 let authTab = 'login';
 let modal = null;
 let chat = null;
-let q = '', cat = '', sub = '', city = '', condF = '', sortK = 'new', intlOnly = false;
+let q = '', cat = '', sub = '', city = '', condF = '', sortK = 'new', intlOnly = false, pageLimit = 20;
 let pend = [];
 let favs = [];
 let soundOn = true;
@@ -663,7 +992,7 @@ const st = {
     if (fbDb) {
       if (c === 'listings' && !D[c].length) {
         try {
-          fbDb.collection('lq_listings').orderBy('created', 'desc').limit(12).get().then(snap => {
+          fbDb.collection('lq_listings').orderBy('created', 'desc').limit(20).get().then(snap => {
             if (!_initCols.listings && !D.listings.length && snap && !snap.empty) {
               const fastArr = [];
               snap.forEach(doc => { const d = doc.data(); if (d) fastArr.push({ ...d, id: doc.id }); });
@@ -2070,16 +2399,28 @@ function paintHeader() {
     h('div', { cls: 'hrow' },
       h('div', { cls: 'brand', on: { click: () => { tab = 'home'; modal = null; render(); } } },
         h('div', { cls: 'bl', style: appLogo ? 'background:none;overflow:hidden;padding:0' : '' }, appLogo ? h('img', { src: appLogo, style: 'width:100%;height:100%;object-fit:cover;border-radius:11px' }) : '🏷️'),
-        h('div', {}, h('b', {}, 'لُقطة'), h('small', {}, 'سوق العراق الذكي'))
+        h('div', {}, h('b', {}, tr('brandTitle')), h('small', {}, tr('brandSub')))
       ),
       h('div', { cls: 'srch' },
         h('input', {
           id: 'gsearch',
-          placeholder: 'ابحث عن منتج، قسم، محافظة...',
+          placeholder: tr('searchPh'),
           value: q,
           on: { input: e => { q = e.target.value; tab = 'home'; render(1); } }
         })
       ),
+      h('select', {
+        cls: 'hb', title: 'تغيير اللغة',
+        style: 'width:auto;padding:0 8px;font-size:12px;font-weight:700',
+        on: {
+          change: e => {
+            uiLang = e.target.value;
+            try { localStorage.setItem('lq_lang', uiLang); } catch (er) {}
+            applyLangDir();
+            render();
+          }
+        }
+      }, Object.entries(LANGS).map(([lk, lv]) => h('option', { value: lk, selected: uiLang === lk }, lv.flag))),
       h('button', {
         cls: 'hb', title: 'تبديل المظهر',
         on: {
@@ -2094,26 +2435,26 @@ function paintHeader() {
       h('button', {
         cls: 'hb amb', title: isInstalledApp() ? 'مشاركة التطبيق' : 'تنزيل التطبيق',
         on: { click: () => { if (isInstalledApp()) shareApp(); else { modal = { k: 'pwa' }; render(); } } }
-      }, isInstalledApp() ? '📤 مشاركة' : '📲 التطبيق'),
+      }, isInstalledApp() ? tr('shareBtn') : tr('installBtn')),
       h('button', {
         cls: 'hb', on: { click: () => { if (!me) return openAuth('login'); otab = 'sell'; tab = 'ord'; modal = null; render(); } }
       }, '🔔', nb > 0 && h('i', { cls: 'bg', style: 'display:flex' }, nb)),
       h('button', {
         cls: 'hb', on: { click: () => { if (!me) return openAuth('login'); tab = 'me'; modal = null; render(); } }
-      }, me ? ('👤 ' + (p.name || 'حسابي').split(' ')[0]) : '🔑 دخول / تسجيل'),
+      }, me ? ('👤 ' + (p.name || 'حسابي').split(' ')[0]) : tr('loginBtn')),
       h('button', {
         cls: 'hb grn', on: { click: () => { if (!me) return openAuth('login'); tab = 'add'; modal = null; render(); } }
-      }, 'أضف إعلان ⊕')
+      }, tr('addBtn'))
     ),
     h('div', { cls: 'tb' },
       [
-        ['home', '🏪 السوق العام'],
-        ['wanted', '🔍 مطلوب للشراء' + (D.wanted.filter(w => !w.closed).length ? ' (' + D.wanted.filter(w => !w.closed).length + ')' : '')],
-        ['fav', '❤️ المفضلة (' + favs.length + ')'],
-        ['mine', '📊 إعلاناتي'],
-        ['ord', '🛒 الطلبات'],
-        ['msg', '💬 المحادثات'],
-        ['plan', '⭐ باقة التاجر'],
+        ['home', tr('tabHome')],
+        ['wanted', tr('tabWanted') + (D.wanted.filter(w => !w.closed).length ? ' (' + D.wanted.filter(w => !w.closed).length + ')' : '')],
+        ['fav', tr('tabFav') + ' (' + favs.length + ')'],
+        ['mine', tr('tabMine')],
+        ['ord', tr('tabOrd')],
+        ['msg', tr('tabMsg')],
+        ['plan', tr('tabPlan')],
         ...(admin ? [['adm', (() => { const c = D.listings.filter(l => !isListingSafe(l)).length + D.requests.filter(m => m.status === 'pending').length + D.listings.filter(l => l.pendingApproval).length + D.reports.length + D.orders.filter(o => o.isDropship && o.status === 'جديد').length; return '👑 لوحة المنشئ' + (c > 0 ? ` (${c})` : ''); })()]] : isMod() ? [['mod', '🛡️ لوحة المشرف']] : [])
       ].map(([k, l]) =>
         h('button', {
@@ -2135,11 +2476,11 @@ function paintHeader() {
 
   $('#bnav').replaceChildren(
     ...[
-      ['home', '🏪', 'السوق'],
-      ['fav', '❤️', 'المفضلة'],
-      ['add', '➕', 'نشر'],
-      ['msg', '💬', 'رسائل'],
-      ['me', '👤', me ? 'حسابي' : 'دخول']
+      ['home', '🏪', tr('navHome')],
+      ['fav', '❤️', tr('navFav')],
+      ['add', '➕', tr('navAdd')],
+      ['msg', '💬', tr('navMsg')],
+      ['me', '👤', me ? tr('navMe') : tr('navIn')]
     ].map(([k, ic, lb]) =>
       h('button', {
         cls: tab === k ? 'on' : '',
@@ -2167,10 +2508,10 @@ function cardNew(l) {
   return h('div', { cls: 'pc' },
     h('div', { cls: 'pim', on: { click: () => { modal = { k: 'det', l }; trackView(l); render(); } } },
       m0 ? (m0.v ? (m0.external && !isDirectVideoUrl(mu(m0)) ? '🎥' : h('video', { src: mu(m0), preload: 'metadata', muted: true, playsInline: true })) : h('img', { src: mu(m0), on: { error: e => { e.target.replaceWith(document.createTextNode(catIcon(l.cat))); } } })) : catIcon(l.cat),
-      isM ? h('span', { cls: 'pb tr' }, 'تاجر موثوق') : h('span', { cls: 'pb am' }, `ينتهي خلال ${days} يوم`),
+      isM ? h('span', { cls: 'pb tr' }, tr('trusted')) : h('span', { cls: 'pb am' }, `ينتهي خلال ${days} يوم`),
       l.discount > 0 && l.price > 0 ? h('span', { cls: 'pb', style: 'top:34px;right:8px;background:#dc2626' }, `🔥 خصم ${l.discount}%`) : null,
       l.country && l.country !== 'العراق' ? h('span', { cls: 'pb', style: 'bottom:8px;left:8px;background:#0284c7' }, `🌍 ${l.country}`) : null,
-      l.qty ? h('span', { cls: 'pb', style: 'bottom:8px;right:8px;background:rgba(15,27,45,.82)' }, 'الكمية: ' + l.qty) : null,
+      l.qty ? h('span', { cls: 'pb', style: 'bottom:8px;right:8px;background:rgba(15,27,45,.82)' }, tr('qtyWord') + ': ' + l.qty) : null,
       ms.some(x => x.v) ? h('span', { cls: 'pb', style: 'bottom:8px;left:8px;background:rgba(15,27,45,.82)' }, '🎥 فيديو') : null,
       h('button', {
         cls: 'favb', style: 'top:8px;left:8px;bottom:auto', title: 'المفضلة',
@@ -2186,17 +2527,17 @@ function cardNew(l) {
     ),
     h('div', { cls: 'pin' },
       h('div', {},
-        h('div', { cls: 'pt' }, l.title),
+        trDyn(h('div', { cls: 'pt' }, l.title), l.title),
         h('div', { cls: 'pp' },
-          l.price > 0 ? (l.discount > 0 ? h('span', {}, fmt(effPrice(l), l.cur), ' ', h('span', { style: 'text-decoration:line-through;color:var(--mu);font-size:11.5px;font-weight:400' }, fmt(l.price, l.cur))) : fmt(l.price, l.cur)) : 'الراتب حسب الاتفاق'
+          l.price > 0 ? (l.discount > 0 ? h('span', {}, fmt(effPrice(l), l.cur), ' ', h('span', { style: 'text-decoration:line-through;color:var(--mu);font-size:11.5px;font-weight:400' }, fmt(l.price, l.cur))) : fmt(l.price, l.cur)) : tr('salaryNeg')
         ),
         h('div', { cls: 'row sp mu', style: 'margin-bottom:8px' },
-          h('span', { style: 'display:inline-flex;align-items:center;gap:4px' }, sp.avatar && h('img', { src: sp.avatar, style: 'width:16px;height:16px;border-radius:50%;object-fit:cover' }), ((l.country && l.country !== 'العراق') ? ('🌍 ' + l.country) : ('📍 ' + l.city)) + (l.shipFee === 0 ? ' • 🚚 مجاني' : (l.shipFee > 0 ? ' • 🚚 ' + fmt(l.shipFee, l.cur) : '')) + (sp.name ? ' • ' + sp.name.split(' ')[0] : '') + ' • ' + (l.cond || 'جديد') + ((l.delivScope === 'all' || l.isDropship) ? ' • 🚚 لكل المحافظات' : l.delivScope === 'specific' && l.delivCities && l.delivCities.length ? ` • 🚚 ${l.delivCities.length} محافظات` : '') + (l.isDropship && admin ? ' • 📦 ' + l.sourcePlatform : '')),
+          h('span', { style: 'display:inline-flex;align-items:center;gap:4px' }, sp.avatar && h('img', { src: sp.avatar, style: 'width:16px;height:16px;border-radius:50%;object-fit:cover' }), ((l.country && l.country !== 'العراق') ? ('🌍 ' + countryLabel(l.country)) : ('📍 ' + cityLabel(l.city))) + (l.shipFee === 0 ? ' • 🚚 ' + tr('freeDeliv') : (l.shipFee > 0 ? ' • 🚚 ' + fmt(l.shipFee, l.cur) : '')) + (sp.name ? ' • ' + sp.name.split(' ')[0] : '') + ' • ' + condLabel(l.cond || 'جديد') + ((l.delivScope === 'all' || l.isDropship) ? ' • 🚚 لكل المحافظات' : l.delivScope === 'specific' && l.delivCities && l.delivCities.length ? ` • 🚚 ${l.delivCities.length} محافظات` : '') + (l.isDropship && admin ? ' • 📦 ' + l.sourcePlatform : '')),
           h('span', {}, (sellerRating(l.owner).count ? `⭐ ${sellerRating(l.owner).avg} • ` : '') + lstat(l).views + ' 👁')
         )
       ),
       h('div', { cls: 'row' },
-        h('button', { cls: 'dkb', on: { click: () => { modal = { k: 'det', l }; trackView(l); render(); } } }, 'التفاصيل والطلب'),
+        h('button', { cls: 'dkb', on: { click: () => { modal = { k: 'det', l }; trackView(l); render(); } } }, tr('detBtn')),
         (() => {
           const cp = getContactPref(l.owner);
           if (cp === 'wa' && sp.phone) {
@@ -2257,8 +2598,8 @@ function homeV() {
   return h('div', {},
     sellerStories.length > 0 && h('div', { cls: 'stsec' },
       h('div', { cls: 'sthd' },
-        h('span', {}, '⭐ ستوري التجار والمعتمدين'),
-        h('span', { cls: 'mu', style: 'font-size:11px;font-weight:600' }, `${sellerStories.length} تاجر`)
+        h('span', {}, tr('stories')),
+        h('span', { cls: 'mu', style: 'font-size:11px;font-weight:600' }, `${sellerStories.length} ${tr('sellerCount')}`)
       ),
       h('div', { cls: 'stwrap' },
         sellerStories.map((st, sIdx) => {
@@ -2282,69 +2623,83 @@ function homeV() {
     ),
     h('div', { cls: 'hero' },
       h('div', { style: 'flex:1;min-width:220px' },
-        h('span', { cls: 'pill' }, '✨ سوق العراق المفتوح + الدفع عند الاستلام + الدروب شوبنغ'),
-        h('h2', {}, 'أهلاً بك في لُقطة — بيع واشتري بلقطة'),
-        h('p', {}, `للمستخدم العادي: ${USER_WEEK} إعلانات أسبوعياً (تُحذف بعد شهر). للتاجر المميز: ${MERCH_DAY} منتجاً يومياً تبقى دائمة وتظهر في خانة التجار الموثوقين.`)
+        h('span', { cls: 'pill' }, tr('heroBadge')),
+        h('h2', {}, tr('heroTitle')),
+        h('p', {}, tr('heroSub'))
       ),
       h('div', { cls: 'row wrap' },
-        h('button', { cls: 'btn am', on: { click: () => { if (isInstalledApp()) shareApp(); else { modal = { k: 'pwa' }; render(); } } } }, isInstalledApp() ? '📤 مشاركة التطبيق' : '📲 تنزيل التطبيق'),
-        h('button', { cls: 'btn s', on: { click: async () => { ding(); if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (e) {} } toast('🔔 تم تفعيل صوت وإشعارات التطبيق ✓'); } } }, '🔔 تفعيل الإشعارات')
+        h('button', { cls: 'btn am', on: { click: () => { if (isInstalledApp()) shareApp(); else { modal = { k: 'pwa' }; render(); } } } }, isInstalledApp() ? tr('shareBtn') : tr('installBtn')),
+        h('button', { cls: 'btn s', on: { click: async () => { ding(); if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (e) {} } toast('🔔 تم تفعيل صوت وإشعارات التطبيق ✓'); } } }, tr('notifBtn'))
       )
     ),
     h('div', { cls: 'pills' },
-      [['', '⊞', 'الكل'], ...CATS.map(c => [c[1], c[0], c[1]])].map(([v, i, l]) =>
+      [['', '⊞', tr('all')], ...CATS.map(c => [c[1], c[0], catLabel(c[1])])].map(([v, i, l]) =>
         h('div', { cls: 'pl' + (cat === v ? ' on' : ''), on: { click: () => { cat = v; sub = ''; render(); } } }, i + ' ' + l)
       )
     ),
     cat && h('div', { cls: 'chips' },
-      [['', 'كل الأقسام'], ...(SUBS[cat] || []).map(s => [s, s])].map(([v, l]) =>
+      [['', tr('all')], ...(SUBS[cat] || []).map(s => [s, s])].map(([v, l]) =>
         h('div', { cls: 'chip' + (sub === v ? ' on' : ''), on: { click: () => { sub = v; render(); } } }, l)
       )
     ),
     h('div', { cls: 'srt' },
-      h('span', {}, `عرض ${ls.length} منتج`),
+      h('span', {}, `${tr('showing')} ${ls.length} ${tr('productWord')}`),
       h('div', { cls: 'row wrap' },
         h('select', { on: { change: e => { condF = e.target.value; render(); } } },
-          [['', 'كل الحالات'], ['جديد', 'جديد فقط'], ['مستعمل', 'مستعمل فقط']].map(([k, l]) => h('option', { value: k, selected: condF === k }, l))
+          [['', tr('allCond')], ['جديد', tr('newOnly')], ['مستعمل', tr('usedOnly')]].map(([k, l]) => h('option', { value: k, selected: condF === k }, l))
         ),
         h('select', { on: { change: e => { city = e.target.value; render(); } } },
-          h('option', { value: '' }, 'كل المحافظات'),
-          CITIES.map(c => h('option', { value: c, selected: city === c }, c))
+          h('option', { value: '' }, tr('allCity')),
+          CITIES.map(c => h('option', { value: c, selected: city === c }, cityLabel(c)))
         ),
         h('select', { on: { change: e => { sortK = e.target.value; render(); } } },
-          [['new', 'الأحدث'], ['lo', 'الأقل سعراً'], ['hi', 'الأعلى سعراً']].map(([k, l]) => h('option', { value: k, selected: sortK === k }, l))
+          [['new', tr('newest')], ['lo', tr('lowP')], ['hi', tr('highP')]].map(([k, l]) => h('option', { value: k, selected: sortK === k }, l))
         )
       )
     ),
     h('div', { cls: 'row wrap', style: 'gap:6px;margin-bottom:10px' },
-      h('input', { type: 'number', placeholder: 'السعر من (د.ع)', value: minP, style: 'flex:1;min-width:110px;padding:7px 10px;font-size:12px', on: { change: e => { minP = e.target.value; render(); } } }),
-      h('input', { type: 'number', placeholder: 'السعر إلى (د.ع)', value: maxP, style: 'flex:1;min-width:110px;padding:7px 10px;font-size:12px', on: { change: e => { maxP = e.target.value; render(); } } }),
+      h('input', { type: 'number', placeholder: tr('minPPh'), value: minP, style: 'flex:1;min-width:110px;padding:7px 10px;font-size:12px', on: { change: e => { minP = e.target.value; render(); } } }),
+      h('input', { type: 'number', placeholder: tr('maxPPh'), value: maxP, style: 'flex:1;min-width:110px;padding:7px 10px;font-size:12px', on: { change: e => { maxP = e.target.value; render(); } } }),
       h('button', {
         cls: 'chip' + (discOnly ? ' on' : ''), type: 'button',
         on: { click: () => { discOnly = !discOnly; render(); } }
-      }, '🔥 العروض والخصومات'),
+      }, tr('discChip')),
       h('button', {
         cls: 'chip' + (merchOnly ? ' on' : ''), type: 'button',
         on: { click: () => { merchOnly = !merchOnly; render(); } }
-      }, '⭐ تجار موثوقين فقط'),
+      }, tr('merchChip')),
       h('button', {
         cls: 'chip' + (intlOnly ? ' on' : ''), type: 'button',
         on: { click: () => { intlOnly = !intlOnly; render(); } }
-      }, '✈️ متاجر وشحن دولي'),
+      }, tr('intlChip')),
       (minP || maxP || merchOnly || discOnly || intlOnly) && h('button', {
         cls: 'chip', type: 'button',
-        on: { click: () => { minP = ''; maxP = ''; merchOnly = false; discOnly = false; intlOnly = false; render(); } }
-      }, '✕ مسح الفلتر')
+        on: { click: () => { minP = ''; maxP = ''; merchOnly = false; discOnly = false; intlOnly = false; pageLimit = 20; render(); } }
+      }, tr('clearF'))
     ),
-    ls.length ? h('div', { cls: ls.length === 1 ? 'grid one' : 'grid' }, ls.map(cardNew)) : h('div', { cls: 'empty' }, (fbDb && !_initCols.listings && !D.listings.length) ? '⏳ جاري تحميل المنتجات من السوق...' : 'لا توجد منتجات مطابقة حالياً.')
+    (() => {
+      if (!ls.length) {
+        return h('div', { cls: 'empty' }, (fbDb && !_initCols.listings && !D.listings.length) ? tr('loadingProducts') : tr('noProducts'));
+      }
+      const vis = ls.slice(0, pageLimit);
+      const rem = ls.length - vis.length;
+      return h('div', {},
+        h('div', { cls: vis.length === 1 ? 'grid one' : 'grid' }, vis.map(cardNew)),
+        rem > 0 && h('button', {
+          cls: 'btn s',
+          style: 'width:100%;margin-top:14px;padding:12px;font-size:14px;font-weight:700',
+          on: { click: () => { pageLimit += 20; render(); } }
+        }, `${tr('loadMore')} (${Math.min(20, rem)} / ${rem})`)
+      );
+    })()
   );
 }
 
 function favV() {
   const ls = D.listings.filter(l => alive(l) && favs.includes(l.id));
   return h('div', {},
-    h('h3', {}, '❤️ المفضلة'),
-    ls.length ? h('div', { cls: ls.length === 1 ? 'grid one' : 'grid' }, ls.map(cardNew)) : h('div', { cls: 'empty' }, 'قائمة المفضلة فارغة. اضغط 🤍 على أي منتج لحفظه هنا.')
+    h('h3', {}, tr('favTitle')),
+    ls.length ? h('div', { cls: ls.length === 1 ? 'grid one' : 'grid' }, ls.map(cardNew)) : h('div', { cls: 'empty' }, tr('favEmpty'))
   );
 }
 
@@ -2473,7 +2828,7 @@ function addV() {
                 if (suggested && v.cur && !ed) v.cur.value = suggested;
               }
             }
-          }, COUNTRIES.map(cn => h('option', { value: cn, selected: ((ed && ed.country) || 'العراق') === cn }, cn)));
+          }, COUNTRIES.map(cn => h('option', { value: cn, selected: ((ed && ed.country) || 'العراق') === cn }, countryLabel(cn))));
           v.country = cSel;
           return h('div', {}, h('label', {}, 'بلد المتجر / مصدر الشحن'), cSel);
         })(),
@@ -2576,7 +2931,7 @@ function addV() {
 function mineV() {
   const ls = mine(me), tv = ls.reduce((n, l) => n + lstat(l).views, 0), tc = ls.reduce((n, l) => n + lstat(l).people, 0), qt = quota();
   return h('div', {},
-    h('h3', {}, '📊 إعلاناتي وإحصائياتي'),
+    h('h3', {}, tr('mineTitle')),
     h('div', { cls: 'st' },
       h('div', {}, h('b', {}, ls.length), 'إعلان نشط'),
       h('div', {}, h('b', {}, tv), 'مشاهدة'),
@@ -2655,9 +3010,9 @@ function planV() {
 function ordersV() {
   const my = D.orders.filter(o => (otab === 'buy' ? o.buyer : o.seller) === me).sort((a, b) => b.t - a.t);
   return h('div', {},
-    h('h3', {}, '🛒 الطلبات'),
+    h('h3', {}, tr('ordTitle')),
     h('div', { cls: 'chips' },
-      [['buy', 'مشترياتي'], ['sell', 'طلبات واردة على إعلاناتي']].map(([k, l]) =>
+      [['buy', tr('ordBuy')], ['sell', tr('ordSell')]].map(([k, l]) =>
         h('div', { cls: 'chip' + (otab === k ? ' on' : ''), on: { click: () => { otab = k; render(); } } }, l)
       )
     ),
@@ -2695,7 +3050,7 @@ function ordersV() {
           )
         )
       )
-    ) : h('div', { cls: 'empty' }, 'لا توجد طلبات حالياً.')
+    ) : h('div', { cls: 'empty' }, tr('ordEmpty'))
   );
 }
 
@@ -3456,7 +3811,7 @@ function adminV() {
             h('b', {}, l.title),
             h('span', { cls: 'bd am' }, 'قيد المراجعة')
           ),
-          h('div', { cls: 'mu', style: 'margin:4px 0' }, `المعلن: ${nm(l.owner)} (${prof(l.owner).phone || '—'}) • 📍 ${l.city} • ${l.price ? 'الراتب: ' + fmt(l.price) : 'الراتب حسب الاتفاق'}`),
+          h('div', { cls: 'mu', style: 'margin:4px 0' }, `المعلن: ${nm(l.owner)} (${prof(l.owner).phone || '—'}) • 📍 ${l.city} • ${l.price ? 'الراتب: ' + fmt(l.price) : tr('salaryNeg')}`),
           safeDesc(l) && h('p', { style: 'font-size:12.5px;margin:6px 0' }, safeDesc(l)),
           h('div', { cls: 'row wrap', style: 'margin-top:8px' },
             h('button', {
@@ -3798,7 +4153,7 @@ function detailModal(l) {
 
   return h('div', { cls: 'm', on: { click: e => { if (e.target.classList.contains('m')) { modal = null; render(); } } } },
     h('div', {},
-      h('div', { cls: 'row sp' }, h('h3', { style: 'margin:0' }, l.title), h('button', { cls: 'btn s', on: { click: () => { modal = null; render(); } } }, '✕')),
+      h('div', { cls: 'row sp' }, trDyn(h('h3', { style: 'margin:0' }, l.title), l.title), h('button', { cls: 'btn s', on: { click: () => { modal = null; render(); } } }, '✕')),
       mediaList.length ? h('div', { cls: 'gal-wrap' }, mainBox, mediaList.length > 1 && thumbsBox) : h('div', { style: 'font-size:64px;text-align:center;padding:20px' }, catIcon(l.cat)),
       h('div', { cls: 'row sp wrap', style: 'margin:6px 0' },
         h('div', { cls: 'pp', style: 'font-size:20px' },
@@ -3881,7 +4236,7 @@ function detailModal(l) {
           ].filter(Boolean).join(' • ')
         )
       ),
-      safeDesc(l) && h('p', { style: 'font-size:13px;line-height:1.7;margin:8px 0' }, safeDesc(l)),
+      safeDesc(l) && trDyn(h('p', { style: 'font-size:13px;line-height:1.7;margin:8px 0' }, safeDesc(l)), safeDesc(l)),
       (() => {
         const sr = sellerRating(l.owner);
         return h('div', { cls: 'card' },
@@ -3895,7 +4250,7 @@ function detailModal(l) {
             )
           ),
           me && l.owner !== me && h('div', { cls: 'row wrap', style: 'margin-top:8px;padding-top:8px;border-top:1px solid var(--bd);gap:4px' },
-            h('span', { cls: 'mu', style: 'margin-left:6px' }, 'قيّم البائع:'),
+            h('span', { cls: 'mu', style: 'margin-inline-end:6px' }, tr('rateSellerLbl')),
             [1, 2, 3, 4, 5].map(stVal =>
               h('button', {
                 cls: 'btn s',
@@ -4004,11 +4359,11 @@ function detailModal(l) {
                 toast('تم إرسال الطلب وفتح المحادثة مع المعلن ✓');
                 render();
               }
-            }, '🛒 اطلب وراسل بالتطبيق'),
+            }, tr('orderChatBtn')),
             showWa && h('a', {
               cls: 'btn wa', style: 'flex:1', target: '_blank', rel: 'noopener',
               href: `https://wa.me/${intl(sp.phone)}?text=${encodeURIComponent(`مرحباً، أود طلب منتجك من تطبيق لُقطة:\n${l.title}\nالسعر: ${fmt(effPrice(l), l.cur)}`)}`
-            }, '📲 اطلب عبر واتساب المعلن')
+            }, tr('orderWaBtn'))
           );
         })()
       ),
@@ -4017,11 +4372,11 @@ function detailModal(l) {
         h('button', {
           cls: 'btn s', style: 'flex:1',
           on: () => shareLink(BASE_PUBLIC_URL + '?ad=' + encodeURIComponent(l.id), l.title, `شاهد ${l.title} على سوق لُقطة بسعر ${fmt(effPrice(l), l.cur)}`, 'تم نسخ رابط المنتج المباشر ✓')
-        }, '🔗 مشاركة رابط المنتج'),
+        }, tr('shareAdBtn')),
         h('button', {
           cls: 'btn s', style: 'flex:1',
           on: () => { modal = { k: 'seller', ownerId: l.owner }; render(); }
-        }, '🏪 زيارة متجر التاجر')
+        }, tr('sellerStoreBtn'))
       ),
       h('button', {
         cls: 'btn d', style: 'margin-top:8px;width:100%',
@@ -4029,7 +4384,7 @@ function detailModal(l) {
           const r = await ask('ما سبب الإبلاغ عن هذا الإعلان؟', 1);
           if (r) { await st.set('reports', uid(), { lid: l.id, title: l.title, reason: r, by: me || 'guest' }); toast('تم إرسال البلاغ للمراجعة ✓'); }
         }
-      }, '🚩 إبلاغ عن إعلان مخالف')
+      }, tr('reportAdBtn'))
     )
   );
 }
@@ -4153,10 +4508,10 @@ function wantedV() {
         const wp = prof(w.owner);
         return h('div', { cls: 'card', style: 'margin:8px 0' },
           h('div', { cls: 'row sp wrap' },
-            h('b', { style: 'font-size:15px' }, '🔍 ' + w.title),
+            h('span', {}, '🔍 ', trDyn(h('b', { style: 'font-size:15px' }, w.title), w.title)),
             w.budget ? h('span', { cls: 'bd ok' }, 'الميزانية: ' + fmt(w.budget)) : h('span', { cls: 'bd' }, 'حسب الاتفاق')
           ),
-          w.desc && h('div', { style: 'margin:6px 0;font-size:13px;line-height:1.6' }, w.desc),
+          w.desc && trDyn(h('div', { style: 'margin:6px 0;font-size:13px;line-height:1.6' }, w.desc), w.desc),
           h('div', { cls: 'mu' }, `${w.city || 'العراق'} • ${w.cat || 'عام'} • ${wp.name || 'مشتري'} • ${new Date(w.t || now()).toLocaleDateString('ar-IQ')}`),
           h('div', { cls: 'row wrap', style: 'margin-top:8px;gap:6px' },
             w.owner !== me && h('button', {
@@ -4167,14 +4522,14 @@ function wantedV() {
                 tab = 'msg';
                 render();
               }
-            }, '💬 عندي هذا الغرض (تواصل)'),
+            }, tr('haveItemBtn')),
             (w.owner === me || admin) && h('button', {
               cls: 'btn s',
               on: async () => {
                 await st.set('wanted', w.id, { ...w, closed: true });
                 toast('تم إغلاق طلب الشراء ✓');
               }
-            }, '✅ تم التوفير'),
+            }, tr('closeWantedBtn')),
             admin && h('button', {
               cls: 'btn d',
               on: async () => {
@@ -4184,27 +4539,27 @@ function wantedV() {
             }, '🗑️ حذف')
           )
         );
-      }) : h('div', { cls: 'empty' }, 'لا توجد طلبات شراء حالياً. كن أول من يطلب غرضاً!')
+      }) : h('div', { cls: 'empty' }, tr('wantedEmpty'))
     );
   };
   paintList();
 
   return h('div', {},
     h('div', { cls: 'card', style: 'border-color:var(--pr)' },
-      h('b', { style: 'font-size:15px' }, '🔍 مطلوب للشراء — اطلب أي غرض والتجار يراسلونك'),
-      h('div', { cls: 'mu', style: 'margin:4px 0 8px' }, 'اكتب الغرض اللي تدور عليه وميزانيتك، وأصحاب المحلات أو البائعين راح يقدمون لك عروضهم مباشرة.'),
+      h('b', { style: 'font-size:15px' }, tr('wantedTitle')),
+      h('div', { cls: 'mu', style: 'margin:4px 0 8px' }, tr('wantedSub')),
       h('div', { cls: 'fg' },
-        h('input', { placeholder: 'شنو الغرض المطلوب؟ (مثلاً: أيفون 13 برو نظيف)', on: { input: e => { wTitle = e.target.value; } } }),
+        h('input', { placeholder: tr('wantedPh'), on: { input: e => { wTitle = e.target.value; } } }),
         h('div', { cls: 'row wrap' },
           h('select', { style: 'flex:1', on: { change: e => { wCity = e.target.value; } } },
-            CITIES.map(c => h('option', { value: c, selected: wCity === c }, c))
+            CITIES.map(c => h('option', { value: c, selected: wCity === c }, cityLabel(c)))
           ),
           h('select', { style: 'flex:1', on: { change: e => { wCat = e.target.value; } } },
-            CATS.map(([k, l]) => h('option', { value: k, selected: wCat === k }, l))
+            CATS.map(([k, l]) => h('option', { value: k, selected: wCat === k }, catLabel(k)))
           ),
-          h('input', { type: 'number', placeholder: 'الميزانية التقريبية (د.ع)', style: 'flex:1', on: { input: e => { wBudget = e.target.value; } } })
+          h('input', { type: 'number', placeholder: tr('budgetPh'), style: 'flex:1', on: { input: e => { wBudget = e.target.value; } } })
         ),
-        h('textarea', { placeholder: 'المواصفات أو التفاصيل المطلوبة (اختياري)...', style: 'min-height:60px', on: { input: e => { wDesc = e.target.value; } } }),
+        h('textarea', { placeholder: tr('wantedDescPh'), style: 'min-height:60px', on: { input: e => { wDesc = e.target.value; } } }),
         h('button', {
           cls: 'btn',
           on: async () => {
@@ -4223,7 +4578,7 @@ function wantedV() {
             toast('تم نشر طلب الشراء بنجاح ✓');
             render();
           }
-        }, '📢 نشر طلب الشراء')
+        }, tr('wantedPostBtn'))
       )
     ),
     listBox
@@ -4238,7 +4593,7 @@ function sellerModal(ownerId) {
   return h('div', { cls: 'ov', on: { click: e => { if (e.target === e.currentTarget) { modal = null; render(); } } } },
     h('div', { cls: 'mod' },
       h('div', { cls: 'row sp', style: 'margin-bottom:10px' },
-        h('b', { style: 'font-size:16px' }, '🏪 متجر ' + (sp.name || 'التاجر')),
+        h('b', { style: 'font-size:16px' }, tr('sellerStoreTitle') + ' ' + (sp.name || '')),
         h('button', { cls: 'btn s', style: 'padding:4px 10px', on: { click: () => { modal = null; render(); } } }, '✕')
       ),
       h('div', { cls: 'card', style: 'margin:0 0 10px' },
@@ -4256,7 +4611,7 @@ function sellerModal(ownerId) {
           h('button', {
             cls: 'btn s', style: 'flex:1',
             on: () => shareLink(BASE_PUBLIC_URL + '?seller=' + encodeURIComponent(ownerId), 'متجر ' + (sp.name || 'لُقطة'), 'تصفح منتجات ' + (sp.name || 'هذا التاجر') + ' على سوق لُقطة', 'تم نسخ رابط المتجر ✓')
-          }, '🔗 مشاركة رابط المتجر'),
+          }, tr('shareStoreBtn')),
           ownerId !== me && h('button', {
             cls: 'btn', style: 'flex:1',
             on: () => {
@@ -4264,7 +4619,7 @@ function sellerModal(ownerId) {
               chat = { lid: items[0]?.id || 'store_' + ownerId, title: 'محادثة متجر ' + (sp.name || 'التاجر'), other: ownerId };
               tab = 'msg'; modal = null; render();
             }
-          }, '💬 مراسلة التاجر')
+          }, tr('chatSellerBtn'))
         )
       ),
       items.length ? h('div', { cls: items.length === 1 ? 'grid one' : 'grid' }, items.map(cardNew)) : h('div', { cls: 'empty' }, 'لا توجد منتجات نشطة حالياً لهذا المتجر.')
@@ -4314,11 +4669,11 @@ function render(keepFocus = 0) {
     fn(),
     h('div', { cls: 'foot' },
       '© 2026 لُقطة – سوق العراق الذكي • ',
-      h('button', { on: { click: () => { modal = { k: 'privacy' }; render(); } } }, 'سياسة الخصوصية والشروط'),
+      h('button', { on: { click: () => { modal = { k: 'privacy' }; render(); } } }, tr('privacyLink')),
       '•',
       h('button', { on: { click: () => { if (isInstalledApp()) shareApp(); else { modal = { k: 'pwa' }; render(); } } } }, isInstalledApp() ? 'مشاركة التطبيق' : 'تنزيل التطبيق'),
       '•',
-      h('a', { href: `https://wa.me/${FOUNDER_WA}`, target: '_blank', rel: 'noopener' }, 'الدعم الفني واتساب')
+      h('a', { href: `https://wa.me/${FOUNDER_WA}`, target: '_blank', rel: 'noopener' }, tr('supportLink'))
     ),
     modal && modal.k === 'auth' && authModal(),
     modal && modal.k === 'det' && detailModal(modal.l),
