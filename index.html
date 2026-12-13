@@ -189,6 +189,10 @@ const MONTH = 30 * DAY;
 const FOUNDER_WA = '9647806134010';
 const FOUNDER_PHONE = '07806134010';
 let CARD_NO = '';
+let CLOUDINARY_CLOUD = '';
+let CLOUDINARY_PRESET = '';
+let _deepLinkDone = false;
+const BASE_PUBLIC_URL = 'https://sd2005abdallh-lab.github.io/luqta/';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyBtuSybX2pKkXc3yDVFz-iBXv26E9vWX4Y",
   authDomain: "luqta-iraq.firebaseapp.com",
@@ -517,7 +521,7 @@ try { appLogo = localStorage.getItem('lq_logo') || DEFAULT_LOGO; } catch (e) {}
 let deferredPrompt = null;
 let D = {
   accounts: [], profiles: [], listings: [], merchants: [],
-  orders: [], reports: [], messages: [], stats: [], requests: []
+  orders: [], reports: [], messages: [], stats: [], requests: [], wanted: []
 };
 
 try {
@@ -677,6 +681,7 @@ const st = {
             }
           } else {
             _initCols[c] = true;
+            if (c === 'listings' || c === 'profiles') handleDeepLink();
             if (c === 'messages') arr.forEach(m => _notifiedMsgs.add(m.id));
             if (c === 'listings') arr.forEach(l => _notifiedFounderAds.add(l.id));
           }
@@ -721,6 +726,8 @@ async function savePlatformSettings(extra = {}) {
     subPrice: SUB_PRICE,
     minDropComm: MIN_DROP_COMM,
     cardNo: CARD_NO,
+    cloudinaryCloud: CLOUDINARY_CLOUD,
+    cloudinaryPreset: CLOUDINARY_PRESET,
     appLogo: appLogo !== DEFAULT_LOGO ? appLogo : '',
     ...extra
   };
@@ -737,6 +744,8 @@ if (fbDb) {
       if (s.subPrice) SUB_PRICE = s.subPrice;
       if (s.minDropComm) MIN_DROP_COMM = s.minDropComm;
       if (s.cardNo) CARD_NO = s.cardNo;
+      if (typeof s.cloudinaryCloud === 'string') CLOUDINARY_CLOUD = s.cloudinaryCloud;
+      if (typeof s.cloudinaryPreset === 'string') CLOUDINARY_PRESET = s.cloudinaryPreset;
       if (typeof s.appLogo === 'string') {
         appLogo = s.appLogo || DEFAULT_LOGO;
         try { if (s.appLogo) localStorage.setItem('lq_logo', s.appLogo); else localStorage.removeItem('lq_logo'); } catch (e) {}
@@ -1751,9 +1760,13 @@ async function pickMedia(arr, files, cb) {
     } else {
       if (arr.filter(m => !m.v).length >= 9) { toast('الحد الأقصى 9 صور لكل إعلان'); break; }
       if (f.size > 15e6) { toast('حجم الصورة كبير جداً: ' + f.name); continue; }
-      const u = await compressImage(f);
+      let u = await compressImage(f);
       if (u) {
         const imgSafe = await checkImageSafe(u, f.name);
+        if (CLOUDINARY_CLOUD && CLOUDINARY_PRESET) {
+          toast('☁️ جاري رفع الصورة للسيرفر...');
+          u = await uploadImageCloud(u);
+        }
         arr.push({ u, v: false, flaggedImg: !imgSafe });
         if (!imgSafe) toast('⚠️ تم تعليق الصورة للمراجعة الأمنية قبل النشر');
         added++;
@@ -1963,6 +1976,65 @@ async function shareApp() {
   copyText(shareUrl, 'تم نسخ رابط التطبيق للمشاركة ✓');
 }
 
+async function shareLink(url, title, text, toastMsg) {
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text, url });
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+  }
+  copyText(url, toastMsg || 'تم نسخ الرابط للمشاركة ✓');
+}
+
+async function uploadImageCloud(dataUrl) {
+  if (!CLOUDINARY_CLOUD || !CLOUDINARY_PRESET || !dataUrl || !dataUrl.startsWith('data:image/')) return dataUrl;
+  try {
+    const fd = new FormData();
+    fd.append('file', dataUrl);
+    fd.append('upload_preset', CLOUDINARY_PRESET);
+    const res = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(CLOUDINARY_CLOUD)}/image/upload`, {
+      method: 'POST',
+      body: fd
+    });
+    if (res.ok) {
+      const j = await res.json();
+      if (j && j.secure_url) return j.secure_url;
+    }
+  } catch (e) {}
+  return dataUrl;
+}
+
+async function handleDeepLink() {
+  if (_deepLinkDone) return;
+  const sp = new URLSearchParams(location.search || '');
+  const adId = sp.get('ad');
+  const sellerId = sp.get('seller');
+  if (!adId && !sellerId) { _deepLinkDone = true; return; }
+  if (adId) {
+    let found = D.listings.find(x => x.id === adId);
+    if (!found && fbDb) {
+      try {
+        const doc = await fbDb.collection('lq_listings').doc(String(adId)).get();
+        if (doc && doc.exists) found = { ...doc.data(), id: doc.id };
+      } catch (e) {}
+    }
+    if (found) {
+      _deepLinkDone = true;
+      modal = { k: 'det', l: found };
+      trackView(found);
+      render();
+    }
+  } else if (sellerId) {
+    if (D.listings.length || _initCols.listings || D.profiles.length) {
+      _deepLinkDone = true;
+      modal = { k: 'seller', ownerId: sellerId };
+      render();
+    }
+  }
+}
+
 function paintHeader() {
   const hd = $('#hd');
   const p = me ? prof(me) : {};
@@ -2011,6 +2083,7 @@ function paintHeader() {
     h('div', { cls: 'tb' },
       [
         ['home', '🏪 السوق العام'],
+        ['wanted', '🔍 مطلوب للشراء' + (D.wanted.filter(w => !w.closed).length ? ' (' + D.wanted.filter(w => !w.closed).length + ')' : '')],
         ['fav', '❤️ المفضلة (' + favs.length + ')'],
         ['mine', '📊 إعلاناتي'],
         ['ord', '🛒 الطلبات'],
@@ -2532,6 +2605,25 @@ function ordersV() {
         o.custName && h('div', { cls: 'mu' }, `الزبون: ${o.custName} (${o.custPhone}) — ${o.custCity} / ${o.custAddr}`),
         h('div', { cls: 'row sp wrap', style: 'margin-top:8px' },
           h('span', { cls: 'bd ok' }, o.status),
+          otab === 'buy' && o.status === 'مكتمل' && h('div', { cls: 'row wrap', style: 'gap:4px' },
+            h('span', { cls: 'mu', style: 'font-size:11px' }, 'قيّم البائع:'),
+            (() => {
+              const myR = D.stats.find(x => x.id === 'rate_' + o.seller + '_' + me);
+              const cur = myR ? (+myR.stars || 0) : 0;
+              return [1, 2, 3, 4, 5].map(sv =>
+                h('button', {
+                  cls: 'btn s',
+                  style: `padding:2px 6px;font-size:12px;${cur >= sv ? 'background:var(--am);color:#111;border-color:var(--am)' : ''}`,
+                  on: {
+                    click: async () => {
+                      await st.set('stats', 'rate_' + o.seller + '_' + me, { kind: 'rating', sellerId: o.seller, buyerId: me, stars: sv, t: now() });
+                      toast(`شكراً لتقييمك البائع بـ ${sv} نجوم ⭐`);
+                    }
+                  }
+                }, '★')
+              );
+            })()
+          ),
           otab === 'sell' && h('div', { cls: 'row' },
             ['مقبول', 'مكتمل', 'مرفوض'].map(s =>
               h('button', { cls: 'btn s', style: 'padding:5px 10px;font-size:11px', on: { click: () => { const { id, ...r } = o; st.set('orders', id, { ...r, status: s }); } } }, s)
@@ -3095,7 +3187,8 @@ function adminV() {
     );
   } else if (atab === 'users') {
     const bcast = h('textarea', { rows: 2, placeholder: 'اكتب رسالة جماعية أو إشعاراً لجميع المسجلين...' });
-    const pInp = h('input', { type: 'number', value: SUB_PRICE });
+    let cldNameInp, cldPreInp;
+      const pInp = h('input', { type: 'number', value: SUB_PRICE });
     const cInp = h('input', { value: CARD_NO });
     const mInp = h('input', { type: 'number', value: MIN_DROP_COMM });
     body = h('div', {},
@@ -3210,10 +3303,17 @@ function adminV() {
             SUB_PRICE = Math.max(1000, +pInp.value || 30000);
             MIN_DROP_COMM = Math.max(1000, +mInp.value || 4000);
             CARD_NO = cInp.value.trim() || CARD_NO;
+            CLOUDINARY_CLOUD = cldNameInp.value.trim();
+            CLOUDINARY_PRESET = cldPreInp.value.trim();
             savePlatformSettings();
             toast('تم تحديث إعدادات المنصة للجميع ✓'); render();
           }
-        }, 'حفظ الإعدادات')
+        }, 'حفظ الإعدادات'),
+        h('div', { cls: 'mu', style: 'margin-top:10px;font-weight:700' }, '☁️ تخزين الصور السحابي (Cloudinary مجاني - اختياري):'),
+        h('div', { cls: 'row wrap', style: 'gap:6px;margin-top:4px' },
+          cldNameInp = h('input', { placeholder: 'Cloud Name (مثلاً: dxyz123)', value: CLOUDINARY_CLOUD, style: 'flex:1;min-width:130px;font-size:12px' }),
+          cldPreInp = h('input', { placeholder: 'Upload Preset (Unsigned)', value: CLOUDINARY_PRESET, style: 'flex:1;min-width:130px;font-size:12px' })
+        )
       ),
       h('b', { style: 'display:block;margin:8px 0 4px' }, 'قائمة المسجلين:'),
       D.accounts.map(a => {
@@ -3584,7 +3684,11 @@ function storyModal(sellers, sIdx, pIdx) {
         h('button', {
           cls: 'btn', style: 'width:100%',
           on: { click: () => { modal = { k: 'det', l }; trackView(l); render(); } }
-        }, '🛒 عرض التفاصيل والطلب')
+        }, '🛒 عرض التفاصيل والطلب'),
+        h('button', {
+          cls: 'btn s', style: 'margin-top:6px;width:100%',
+          on: { click: () => { modal = { k: 'seller', ownerId: st.ownerId }; render(); } }
+        }, '🏪 متجر التاجر (' + items.length + ' منتج)')
       )
     )
   );
@@ -3835,6 +3939,16 @@ function detailModal(l) {
         })()
       ),
 
+      h('div', { cls: 'row wrap', style: 'margin-top:8px;gap:6px' },
+        h('button', {
+          cls: 'btn s', style: 'flex:1',
+          on: () => shareLink(BASE_PUBLIC_URL + '?ad=' + encodeURIComponent(l.id), l.title, `شاهد ${l.title} على سوق لُقطة بسعر ${fmt(effPrice(l))}`, 'تم نسخ رابط المنتج المباشر ✓')
+        }, '🔗 مشاركة رابط المنتج'),
+        h('button', {
+          cls: 'btn s', style: 'flex:1',
+          on: () => { modal = { k: 'seller', ownerId: l.owner }; render(); }
+        }, '🏪 زيارة متجر التاجر')
+      ),
       h('button', {
         cls: 'btn d', style: 'margin-top:8px;width:100%',
         on: async () => {
@@ -3954,6 +4068,136 @@ function pwaModal() {
   );
 }
 
+
+function wantedV() {
+  let wTitle = '', wCity = (me && prof(me).city) || 'بغداد', wBudget = '', wDesc = '', wCat = 'هواتف';
+  const listBox = h('div', {});
+  const paintList = () => {
+    const activeW = D.wanted.filter(w => !w.closed).sort((a, b) => (b.t || 0) - (a.t || 0));
+    listBox.replaceChildren(
+      activeW.length ? activeW.map(w => {
+        const wp = prof(w.owner);
+        return h('div', { cls: 'card', style: 'margin:8px 0' },
+          h('div', { cls: 'row sp wrap' },
+            h('b', { style: 'font-size:15px' }, '🔍 ' + w.title),
+            w.budget ? h('span', { cls: 'bd ok' }, 'الميزانية: ' + fmt(w.budget)) : h('span', { cls: 'bd' }, 'حسب الاتفاق')
+          ),
+          w.desc && h('div', { style: 'margin:6px 0;font-size:13px;line-height:1.6' }, w.desc),
+          h('div', { cls: 'mu' }, `${w.city || 'العراق'} • ${w.cat || 'عام'} • ${wp.name || 'مشتري'} • ${new Date(w.t || now()).toLocaleDateString('ar-IQ')}`),
+          h('div', { cls: 'row wrap', style: 'margin-top:8px;gap:6px' },
+            w.owner !== me && h('button', {
+              cls: 'btn', style: 'flex:1',
+              on: () => {
+                if (!me) return openAuth('login');
+                chat = { lid: w.id, title: 'طلب شراء: ' + w.title, other: w.owner };
+                tab = 'msg';
+                render();
+              }
+            }, '💬 عندي هذا الغرض (تواصل)'),
+            (w.owner === me || admin) && h('button', {
+              cls: 'btn s',
+              on: async () => {
+                await st.set('wanted', w.id, { ...w, closed: true });
+                toast('تم إغلاق طلب الشراء ✓');
+              }
+            }, '✅ تم التوفير'),
+            admin && h('button', {
+              cls: 'btn d',
+              on: async () => {
+                await st.del('wanted', w.id);
+                toast('تم حذف الطلب');
+              }
+            }, '🗑️ حذف')
+          )
+        );
+      }) : h('div', { cls: 'empty' }, 'لا توجد طلبات شراء حالياً. كن أول من يطلب غرضاً!')
+    );
+  };
+  paintList();
+
+  return h('div', {},
+    h('div', { cls: 'card', style: 'border-color:var(--pr)' },
+      h('b', { style: 'font-size:15px' }, '🔍 مطلوب للشراء — اطلب أي غرض والتجار يراسلونك'),
+      h('div', { cls: 'mu', style: 'margin:4px 0 8px' }, 'اكتب الغرض اللي تدور عليه وميزانيتك، وأصحاب المحلات أو البائعين راح يقدمون لك عروضهم مباشرة.'),
+      h('div', { cls: 'fg' },
+        h('input', { placeholder: 'شنو الغرض المطلوب؟ (مثلاً: أيفون 13 برو نظيف)', on: { input: e => { wTitle = e.target.value; } } }),
+        h('div', { cls: 'row wrap' },
+          h('select', { style: 'flex:1', on: { change: e => { wCity = e.target.value; } } },
+            CITIES.map(c => h('option', { value: c, selected: wCity === c }, c))
+          ),
+          h('select', { style: 'flex:1', on: { change: e => { wCat = e.target.value; } } },
+            CATS.map(([k, l]) => h('option', { value: k, selected: wCat === k }, l))
+          ),
+          h('input', { type: 'number', placeholder: 'الميزانية التقريبية (د.ع)', style: 'flex:1', on: { input: e => { wBudget = e.target.value; } } })
+        ),
+        h('textarea', { placeholder: 'المواصفات أو التفاصيل المطلوبة (اختياري)...', style: 'min-height:60px', on: { input: e => { wDesc = e.target.value; } } }),
+        h('button', {
+          cls: 'btn',
+          on: async () => {
+            if (!me) return openAuth('login');
+            if (!wTitle.trim()) return toast('اكتب اسم الغرض المطلوب أولاً');
+            await st.set('wanted', uid(), {
+              owner: me,
+              title: wTitle.trim(),
+              city: wCity,
+              cat: wCat,
+              budget: +wBudget || 0,
+              desc: wDesc.trim(),
+              closed: false,
+              t: now()
+            });
+            toast('تم نشر طلب الشراء بنجاح ✓');
+            render();
+          }
+        }, '📢 نشر طلب الشراء')
+      )
+    ),
+    listBox
+  );
+}
+
+function sellerModal(ownerId) {
+  const sp = prof(ownerId);
+  const m = merch(ownerId);
+  const sr = sellerRating(ownerId);
+  const items = D.listings.filter(x => alive(x) && x.owner === ownerId).sort((a, b) => (b.created || 0) - (a.created || 0));
+  return h('div', { cls: 'ov', on: { click: e => { if (e.target === e.currentTarget) { modal = null; render(); } } } },
+    h('div', { cls: 'mod' },
+      h('div', { cls: 'row sp', style: 'margin-bottom:10px' },
+        h('b', { style: 'font-size:16px' }, '🏪 متجر ' + (sp.name || 'التاجر')),
+        h('button', { cls: 'btn s', style: 'padding:4px 10px', on: { click: () => { modal = null; render(); } } }, '✕')
+      ),
+      h('div', { cls: 'card', style: 'margin:0 0 10px' },
+        h('div', { cls: 'row sp wrap' },
+          h('div', {},
+            h('b', { style: 'font-size:15px' }, sp.name || 'تاجر في لُقطة'), ' ',
+            m && h('span', { cls: 'bd ok' }, 'تاجر موثوق ✓'),
+            h('div', { cls: 'mu', style: 'margin-top:4px' },
+              `${sp.city || 'العراق'} • ${items.length} منتج متاح` +
+              (sr.count ? ` • ⭐ ${sr.avg} (${sr.count} تقييم)` : ' • بدون تقييمات بعد')
+            )
+          )
+        ),
+        h('div', { cls: 'row wrap', style: 'margin-top:10px;gap:6px' },
+          h('button', {
+            cls: 'btn s', style: 'flex:1',
+            on: () => shareLink(BASE_PUBLIC_URL + '?seller=' + encodeURIComponent(ownerId), 'متجر ' + (sp.name || 'لُقطة'), 'تصفح منتجات ' + (sp.name || 'هذا التاجر') + ' على سوق لُقطة', 'تم نسخ رابط المتجر ✓')
+          }, '🔗 مشاركة رابط المتجر'),
+          ownerId !== me && h('button', {
+            cls: 'btn', style: 'flex:1',
+            on: () => {
+              if (!me) return openAuth('login');
+              chat = { lid: items[0]?.id || 'store_' + ownerId, title: 'محادثة متجر ' + (sp.name || 'التاجر'), other: ownerId };
+              tab = 'msg'; modal = null; render();
+            }
+          }, '💬 مراسلة التاجر')
+        )
+      ),
+      items.length ? h('div', { cls: 'grid' }, items.map(cardNew)) : h('div', { cls: 'empty' }, 'لا توجد منتجات نشطة حالياً لهذا المتجر.')
+    )
+  );
+}
+
 /* ---------- Main Render ---------- */
 function render(keepFocus = 0) {
   if (me && !admin) {
@@ -3966,7 +4210,7 @@ function render(keepFocus = 0) {
   }
   if (tab === 'adm' && !admin) tab = 'home';
   paintHeader();
-  const views = { home: homeV, fav: favV, add: addV, mine: mineV, ord: ordersV, msg: msgV, plan: planV, me: profV, adm: adminV, mod: modV };
+  const views = { home: homeV, wanted: wantedV, fav: favV, add: addV, mine: mineV, ord: ordersV, msg: msgV, plan: planV, me: profV, adm: adminV, mod: modV };
   const fn = views[tab] || homeV;
 
   const founderAlert = (() => {
@@ -4005,6 +4249,7 @@ function render(keepFocus = 0) {
     modal && modal.k === 'auth' && authModal(),
     modal && modal.k === 'det' && detailModal(modal.l),
     modal && modal.k === 'story' && storyModal(modal.sellers, modal.sIdx, modal.pIdx),
+    modal && modal.k === 'seller' && sellerModal(modal.ownerId),
     modal && modal.k === 'ban' && banChoiceModal(modal.l, modal.repId),
     modal && modal.k === 'privacy' && privacyModal(),
     modal && modal.k === 'pwa' && pwaModal()
@@ -4018,6 +4263,7 @@ function render(keepFocus = 0) {
   if (ch) ch.scrollTop = ch.scrollHeight;
 }
 
+handleDeepLink();
 render();
 </script>
 </body>
