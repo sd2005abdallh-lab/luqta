@@ -51,6 +51,10 @@ label{font-size:12px;color:var(--mu);display:block;margin:8px 0 4px;font-weight:
 /* Header */
 #hd{position:sticky;top:0;z-index:20;margin:0 -12px;background:var(--cd);border-bottom:1px solid var(--bd);box-shadow:0 2px 10px rgba(0,0,0,.04)}
 .hrow{display:flex;align-items:center;gap:6px;padding:8px 12px;flex-wrap:wrap}
+.langbar{display:flex;align-items:center;gap:6px;padding:5px 12px;overflow-x:auto;border-bottom:1px solid var(--bd);background:var(--bg);scrollbar-width:none}
+.langbar::-webkit-scrollbar{display:none}
+.lchip{flex:none;border:1px solid var(--bd);background:var(--cd);color:var(--tx);border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px;transition:.15s}
+.lchip.on{background:var(--pr);color:#fff;border-color:var(--pr)}
 .brand{display:flex;align-items:center;gap:8px;cursor:pointer}
 .bl{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,#0b8a5f,#14b882);color:#fff;display:flex;align-items:center;justify-content:center;font-size:19px;flex:none}
 .brand b{display:block;font-size:15px;line-height:1.1}
@@ -2396,6 +2400,21 @@ function paintHeader() {
   const un = unread();
 
   hd.replaceChildren(
+    h('div', { cls: 'langbar', title: 'تغيير اللغة' },
+      Object.entries(LANGS).map(([lk, lv]) =>
+        h('button', {
+          cls: 'lchip' + (uiLang === lk ? ' on' : ''),
+          on: {
+            click: () => {
+              uiLang = lk;
+              try { localStorage.setItem('lq_lang', uiLang); } catch (er) {}
+              applyLangDir();
+              render();
+            }
+          }
+        }, lv.flag)
+      )
+    ),
     h('div', { cls: 'hrow' },
       h('div', { cls: 'brand', on: { click: () => { tab = 'home'; modal = null; render(); } } },
         h('div', { cls: 'bl', style: appLogo ? 'background:none;overflow:hidden;padding:0' : '' }, appLogo ? h('img', { src: appLogo, style: 'width:100%;height:100%;object-fit:cover;border-radius:11px' }) : '🏷️'),
@@ -2409,18 +2428,6 @@ function paintHeader() {
           on: { input: e => { q = e.target.value; tab = 'home'; render(1); } }
         })
       ),
-      h('select', {
-        cls: 'hb', title: 'تغيير اللغة',
-        style: 'width:auto;padding:0 8px;font-size:12px;font-weight:700',
-        on: {
-          change: e => {
-            uiLang = e.target.value;
-            try { localStorage.setItem('lq_lang', uiLang); } catch (er) {}
-            applyLangDir();
-            render();
-          }
-        }
-      }, Object.entries(LANGS).map(([lk, lv]) => h('option', { value: lk, selected: uiLang === lk }, lv.flag))),
       h('button', {
         cls: 'hb', title: 'تبديل المظهر',
         on: {
