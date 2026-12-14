@@ -1093,6 +1093,10 @@ const st = {
           D[c] = arr;
           if (c === 'accounts' || c === 'profiles' || c === 'listings') ensureFounderMeta();
           LS.p(c, D[c]);
+          if (c === 'stats') {
+            const pcfg = D.stats.find(x => x.id === 'platform_cfg');
+            if (pcfg) { applyPlatformObj(pcfg); try { localStorage.setItem('lq_platform_cfg', JSON.stringify(pcfg)); } catch (er) {} }
+          }
           if (_initCols[c]) {
             if (c === 'messages' && me) {
               arr.filter(m => !prevIds.has(m.id) && m.to === me && m.from !== me && !_notifiedMsgs.has(m.id)).forEach(m => {
@@ -1148,6 +1152,24 @@ const st = {
   }
 };
 
+function applyPlatformObj(s) {
+  if (!s || typeof s !== 'object') return;
+  if (s.subPrice) SUB_PRICE = s.subPrice;
+  if (s.minDropComm) MIN_DROP_COMM = s.minDropComm;
+  if (typeof s.cardNo === 'string' && s.cardNo) CARD_NO = s.cardNo;
+  if (typeof s.imgbbKey === 'string') IMGBB_KEY = s.imgbbKey;
+  if (typeof s.cloudinaryCloud === 'string') CLOUDINARY_CLOUD = s.cloudinaryCloud;
+  if (typeof s.cloudinaryPreset === 'string') CLOUDINARY_PRESET = s.cloudinaryPreset;
+  if (typeof s.igWebhook === 'string') IG_WEBHOOK = s.igWebhook;
+  if (typeof s.igAuto === 'boolean') IG_AUTO = s.igAuto;
+  if (s.igScope === 'mine' || s.igScope === 'all') IG_SCOPE = s.igScope;
+  if (typeof s.appLogo === 'string') {
+    appLogo = s.appLogo || DEFAULT_LOGO;
+    try { if (s.appLogo) localStorage.setItem('lq_logo', s.appLogo); else localStorage.removeItem('lq_logo'); } catch (e) {}
+  }
+}
+try { applyPlatformObj(JSON.parse(localStorage.getItem('lq_platform_cfg') || 'null')); } catch (e) {}
+
 async function savePlatformSettings(extra = {}) {
   const payload = {
     subPrice: SUB_PRICE,
@@ -1162,6 +1184,8 @@ async function savePlatformSettings(extra = {}) {
     appLogo: appLogo !== DEFAULT_LOGO ? appLogo : '',
     ...extra
   };
+  try { localStorage.setItem('lq_platform_cfg', JSON.stringify(payload)); } catch (e) {}
+  try { await st.set('stats', 'platform_cfg', { kind: 'platform_cfg', ...payload, t: now() }); } catch (e) {}
   if (fbDb) {
     try { await fbDb.collection('lq_settings').doc('platform').set(payload, { merge: true }); } catch (e) {}
   }
@@ -3941,7 +3965,23 @@ function adminV() {
           h('label', {}, igAutoChk = h('input', { type: 'checkbox', checked: IG_AUTO }), 'تفعيل النشر التلقائي عند نشر منتج جديد'),
           h('label', {}, igScopeMine = h('input', { type: 'radio', name: 'igscope', checked: IG_SCOPE !== 'all' }), 'منتجاتي فقط'),
           h('label', {}, igScopeAll = h('input', { type: 'radio', name: 'igscope', checked: IG_SCOPE === 'all' }), 'جميع المنتجات')
-        )
+        ),
+        h('button', {
+          cls: 'btn', style: 'width:100%;margin-top:10px',
+          on: async () => {
+            SUB_PRICE = Math.max(1000, +pInp.value || 30000);
+            MIN_DROP_COMM = Math.max(1000, +mInp.value || 4000);
+            CARD_NO = cInp.value.trim() || CARD_NO;
+            IMGBB_KEY = imgbbInp.value.trim();
+            CLOUDINARY_CLOUD = cldNameInp.value.trim();
+            CLOUDINARY_PRESET = cldPreInp.value.trim();
+            IG_WEBHOOK = igWhInp.value.trim();
+            IG_AUTO = !!igAutoChk.checked;
+            IG_SCOPE = igScopeAll.checked ? 'all' : 'mine';
+            await savePlatformSettings();
+            toast('✅ تم حفظ جميع الإعدادات بنجاح'); render();
+          }
+        }, '💾 حفظ جميع الإعدادات')
       ),
       h('b', { style: 'display:block;margin:8px 0 4px' }, 'قائمة المسجلين:'),
       D.accounts.map(a => {
