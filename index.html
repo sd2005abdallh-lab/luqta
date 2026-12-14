@@ -4821,8 +4821,8 @@ function sellerModal(ownerId) {
   const m = merch(ownerId);
   const sr = sellerRating(ownerId);
   const items = D.listings.filter(x => alive(x) && x.owner === ownerId).sort((a, b) => (b.created || 0) - (a.created || 0));
-  return h('div', { cls: 'ov', on: { click: e => { if (e.target === e.currentTarget) { modal = null; render(); } } } },
-    h('div', { cls: 'mod' },
+  return h('div', { cls: 'm', on: { click: e => { if (e.target.classList.contains('m')) { modal = null; render(); } } } },
+    h('div', {},
       h('div', { cls: 'row sp', style: 'margin-bottom:10px' },
         h('b', { style: 'font-size:16px' }, tr('sellerStoreTitle') + ' ' + (sp.name || '')),
         h('button', { cls: 'btn s', style: 'padding:4px 10px', on: { click: () => { modal = null; render(); } } }, '✕')
