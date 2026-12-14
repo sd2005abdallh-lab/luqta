@@ -2168,6 +2168,7 @@ async function publish(f) {
         city: f.city,
         delivScope: f.delivScope || 'local',
         delivCities: Array.isArray(f.delivCities) ? f.delivCities : [],
+        sizes: Array.isArray(f.sizes) ? f.sizes : [],
         sourcePlatform: admin ? (f.sourcePlatform ? f.sourcePlatform.trim() : '') : (existing.sourcePlatform || ''),
         isDropship: admin ? ((f.sourcePlatform && f.sourcePlatform.trim()) ? true : !!existing.isDropship) : !!existing.isDropship,
         desc: f.desc.trim(),
@@ -2215,6 +2216,7 @@ async function publish(f) {
     city: f.city,
     delivScope: f.delivScope || 'local',
     delivCities: Array.isArray(f.delivCities) ? f.delivCities : [],
+    sizes: Array.isArray(f.sizes) ? f.sizes : [],
     ...(admin && f.sourcePlatform && f.sourcePlatform.trim() ? { sourcePlatform: f.sourcePlatform.trim(), isDropship: true } : {}),
     desc: f.desc.trim(),
     pays,
@@ -2543,6 +2545,7 @@ function cardNew(l) {
         h('div', { cls: 'pp' },
           l.price > 0 ? (l.discount > 0 ? h('span', {}, fmt(effPrice(l), l.cur), ' ', h('span', { style: 'text-decoration:line-through;color:var(--mu);font-size:11.5px;font-weight:400' }, fmt(l.price, l.cur))) : fmt(l.price, l.cur)) : tr('salaryNeg')
         ),
+        l.sizes && l.sizes.length && h('div', { cls: 'mu', style: 'font-size:11px;color:var(--pr);font-weight:700;margin:2px 0 4px' }, '📏 ' + (l.sizes.length > 5 ? l.sizes.slice(0, 5).join('، ') + ' +' + (l.sizes.length - 5) : l.sizes.join('، '))),
         h('div', { cls: 'row sp mu', style: 'margin-bottom:8px' },
           h('span', { style: 'display:inline-flex;align-items:center;gap:4px' }, sp.avatar && h('img', { src: sp.avatar, style: 'width:16px;height:16px;border-radius:50%;object-fit:cover' }), ((l.country && l.country !== 'العراق') ? ('🌍 ' + countryLabel(l.country)) : ('📍 ' + cityLabel(l.city))) + (l.shipFee === 0 ? ' • 🚚 ' + tr('freeDeliv') : (l.shipFee > 0 ? ' • 🚚 ' + fmt(l.shipFee, l.cur) : '')) + (sp.name ? ' • ' + sp.name.split(' ')[0] : '') + ' • ' + condLabel(l.cond || 'جديد') + ((l.delivScope === 'all' || l.isDropship) ? ' • 🚚 لكل المحافظات' : l.delivScope === 'specific' && l.delivCities && l.delivCities.length ? ` • 🚚 ${l.delivCities.length} محافظات` : '') + (l.isDropship && admin ? ' • 📦 ' + l.sourcePlatform : '')),
           h('span', {}, (sellerRating(l.owner).count ? `⭐ ${sellerRating(l.owner).avg} • ` : '') + lstat(l).views + ' 👁')
@@ -2738,6 +2741,58 @@ function addV() {
   const jobNote = h('div', { cls: 'mu', style: 'display:none;color:var(--am);font-weight:700;margin:6px 0' }, '💼 إعلانات الوظائف تُرسل للمراجعة ويتم نشرها فور موافقة المنشئ أو المشرف.');
   let userPickedCat = !!ed;
   const aiHint = h('div', { cls: 'mu', style: 'display:none;color:var(--pr);font-weight:700;font-size:12px;margin:4px 0 6px' });
+  const STD_SIZES = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', 'Free Size'];
+  const NUM_SIZES = ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '28', '30', '32', '34'];
+  const ALL_PRESET_SIZES = new Set([...STD_SIZES, ...NUM_SIZES]);
+  const edSizes = (ed && Array.isArray(ed.sizes)) ? ed.sizes : [];
+  const selSizes = new Set(edSizes.filter(s => ALL_PRESET_SIZES.has(s)));
+  const customSizeInp = h('input', {
+    placeholder: 'قياسات إضافية (مثال: عمر 4 سنوات، 46، طول 56) مفصولة بفاصلة',
+    value: edSizes.filter(s => !ALL_PRESET_SIZES.has(s)).join('، '),
+    style: 'margin-top:6px'
+  });
+  const isSizeCat = () => {
+    const c = v.cat ? v.cat.value : '';
+    const sb = v.sub ? v.sub.value : '';
+    return c === 'ملابس' || c === 'أزياء ومناسبات' || /ملابس|أحذية|أزياء/.test(sb);
+  };
+  const sizeBox = h('div', { cls: 'card', style: 'display:none;background:var(--pr2);border-color:transparent;margin:8px 0' },
+    h('label', { style: 'margin-top:0;color:var(--pr)' }, '📏 القياسات المتوفرة (اضغط لاختيار القياسات أو اكتب قياساً مخصصاً)'),
+    h('div', { cls: 'mu', style: 'margin-bottom:6px;font-size:11px' }, 'قياسات الملابس:'),
+    h('div', { cls: 'chips', style: 'margin-bottom:6px' }, STD_SIZES.map(sz => {
+      const ch = h('div', {
+        cls: 'chip' + (selSizes.has(sz) ? ' on' : ''),
+        on: {
+          click: () => {
+            if (selSizes.has(sz)) { selSizes.delete(sz); ch.className = 'chip'; }
+            else { selSizes.add(sz); ch.className = 'chip on'; }
+          }
+        }
+      }, sz);
+      return ch;
+    })),
+    h('div', { cls: 'mu', style: 'margin-bottom:6px;font-size:11px' }, 'قياسات الأحذية والبناطيل (أرقام):'),
+    h('div', { cls: 'chips', style: 'margin-bottom:4px' }, NUM_SIZES.map(sz => {
+      const ch = h('div', {
+        cls: 'chip' + (selSizes.has(sz) ? ' on' : ''),
+        on: {
+          click: () => {
+            if (selSizes.has(sz)) { selSizes.delete(sz); ch.className = 'chip'; }
+            else { selSizes.add(sz); ch.className = 'chip on'; }
+          }
+        }
+      }, sz);
+      return ch;
+    })),
+    customSizeInp
+  );
+  const toggleSizeBox = () => { sizeBox.style.display = isSizeCat() ? 'block' : 'none'; };
+  v._getSizes = () => {
+    if (!isSizeCat()) return [];
+    const custom = customSizeInp.value.split(/[،,]+/).map(x => x.trim()).filter(Boolean);
+    return [...new Set([...selSizes, ...custom])];
+  };
+
   v.cat = h('select', {
     on: {
       change: () => {
@@ -2745,13 +2800,15 @@ function addV() {
         fillSub();
         aiHint.style.display = 'none';
         jobNote.style.display = v.cat.value === 'وظائف' ? 'block' : 'none';
+        toggleSizeBox();
       }
     }
   }, CATS.map(c => h('option', { value: c[1], selected: ed && ed.cat === c[1] }, c[0] + ' ' + c[1])));
-  v.sub = h('select', {});
+  v.sub = h('select', { on: { change: toggleSizeBox } });
   const fillSub = (selSub = '') => v.sub.replaceChildren(...(SUBS[v.cat.value] || ['عام']).map(s => h('option', { selected: selSub === s }, s)));
   fillSub(ed ? ed.sub : '');
   if (ed && ed.cat === 'وظائف') jobNote.style.display = 'block';
+  toggleSizeBox();
 
   const runSmartCat = async (force = false) => {
     if (userPickedCat && !force) return;
@@ -2760,6 +2817,7 @@ function addV() {
       v.cat.value = res.cat;
       fillSub(res.sub);
       jobNote.style.display = res.cat === 'وظائف' ? 'block' : 'none';
+      toggleSizeBox();
       aiHint.textContent = `✨ تم التعرف وتحديد الفئة تلقائياً: ${res.cat} ← ${res.sub}`;
       aiHint.style.display = 'block';
     } else if (force) {
@@ -2831,6 +2889,7 @@ function addV() {
         h('div', {}, h('label', {}, 'القسم الفرعي'), v.sub)
       ),
       jobNote,
+      sizeBox,
       h('div', { cls: 'g2' },
         (() => {
           const cSel = h('select', {
@@ -2932,6 +2991,7 @@ function addV() {
             const payload = Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith('_')).map(([k, e]) => [k, e.type === 'checkbox' ? e.checked : e.value]));
             payload.cond = condVal;
             payload.delivCities = v._getDelivCities ? v._getDelivCities() : [];
+            payload.sizes = v._getSizes ? v._getSizes() : [];
             publish(payload);
           }
         }
@@ -3033,6 +3093,7 @@ function ordersV() {
         h('div', { cls: 'row sp wrap' }, h('b', {}, o.title), h('span', { cls: 'pp' }, fmt(o.total || o.price))),
         o.isDropship && h('div', { cls: 'bd', style: 'margin:4px 0;background:#0284c7' }, admin ? ('📦 المصدر: ' + o.sourcePlatform) : '🚚 طلب توصيل سريع'),
         h('div', { cls: 'mu' }, (PAYS[o.method] || 'عند الاستلام') + ' • ' + new Date(o.t).toLocaleDateString('ar-IQ') + (o.ship ? ` • توصيل: ${fmt(o.ship)}` : '')),
+        o.size && h('div', { cls: 'mu', style: 'color:var(--pr);font-weight:700' }, `📏 القياس المطلوب: ${o.size}`),
         o.custName && h('div', { cls: 'mu' }, `الزبون: ${o.custName} (${o.custPhone}) — ${o.custCity} / ${o.custAddr}`),
         h('div', { cls: 'row sp wrap', style: 'margin-top:8px' },
           h('span', { cls: 'bd ok' }, o.status),
@@ -4131,6 +4192,7 @@ function detailModal(l) {
   let idx = 0;
   let pm = (l.pays && l.pays[0]) || 'cod';
   let shipCity = (me && prof(me).city) || 'بغداد';
+  let selSize = (l.sizes && l.sizes.length) ? l.sizes[0] : '';
 
   const mainBox = h('div', { cls: 'gal-main' });
   const thumbsBox = h('div', { cls: 'gal-thumbs' });
@@ -4183,6 +4245,22 @@ function detailModal(l) {
         (l.delivScope === 'all' || l.isDropship) ? '🚚 التوصيل متاح لجميع محافظات العراق'
           : (l.delivScope === 'specific' && l.delivCities && l.delivCities.length) ? '🚚 التوصيل متاح إلى: ' + l.delivCities.join('، ')
           : `📍 التوصيل داخل ${l.city} فقط`
+      ),
+      l.sizes && l.sizes.length && h('div', { cls: 'card', style: 'background:var(--pr2);border-color:transparent;margin:8px 0;padding:10px' },
+        h('div', { style: 'font-weight:700;font-size:12px;color:var(--pr);margin-bottom:6px' }, '📏 القياسات المتوفرة (اختر قياسك):'),
+        h('div', { cls: 'chips' }, l.sizes.map(sz => {
+          const ch = h('div', {
+            cls: 'chip' + (selSize === sz ? ' on' : ''),
+            on: {
+              click: () => {
+                selSize = sz;
+                ch.parentElement.querySelectorAll('.chip').forEach(el => { el.className = 'chip'; });
+                ch.className = 'chip on';
+              }
+            }
+          }, sz);
+          return ch;
+        }))
       ),
       (admin || l.owner === me) && h('div', { cls: 'row wrap', style: 'margin-top:8px;gap:6px' },
         h('button', { cls: 'btn s', on: { click: () => startEditListing(l) } }, '✏️ تعديل الإعلان'),
@@ -4334,13 +4412,13 @@ function detailModal(l) {
               await st.set('orders', uid(), {
                 lid: l.id, title: l.title, price: ep, ship: sh, total: tot,
                 wholesale: l.wholesale || 0, commission: l.commission || MIN_DROP_COMM,
-                seller: l.owner, buyer: me || 'guest', method: 'cod', status: 'جديد',
+                seller: l.owner, buyer: me || 'guest', method: 'cod', status: 'جديد', ...(selSize ? { size: selSize } : {}),
                 isDropship: true, sourcePlatform: l.sourcePlatform,
                 custName: cName.value.trim(), custPhone: cPhone.value.trim(),
                 custCity: shipCity, custAddr: cAddr.value.trim(), t: now()
               });
               const refCode = 'LQ-' + l.id.slice(-4).toUpperCase();
-              const waText = `طلب جديد من تطبيق لُقطة 🛒\nرقم المرجع: ${refCode}\nالمنتج: ${l.title}\nسعر المنتج: ${fmt(ep)}\nالتوصيل (${shipCity}): ${fmt(sh)}\nالمجموع الكلي: ${fmt(tot)}\n---\nاسم الزبون: ${cName.value.trim()}\nالهاتف: ${cPhone.value.trim()}\nالعنوان: ${shipCity} - ${cAddr.value.trim()}`;
+              const waText = `طلب جديد من تطبيق لُقطة 🛒\nرقم المرجع: ${refCode}\nالمنتج: ${l.title}${selSize ? '\nالقياس: ' + selSize : ''}\nسعر المنتج: ${fmt(ep)}\nالتوصيل (${shipCity}): ${fmt(sh)}\nالمجموع الكلي: ${fmt(tot)}\n---\nاسم الزبون: ${cName.value.trim()}\nالهاتف: ${cPhone.value.trim()}\nالعنوان: ${shipCity} - ${cAddr.value.trim()}`;
               window.open(`https://wa.me/${FOUNDER_WA}?text=${encodeURIComponent(waText)}`, '_blank', 'noopener');
               coin(); modal = null;
               toast('تم تسجيل الطلب وإرساله للمنشئ لتثبيته ✓');
@@ -4363,8 +4441,8 @@ function detailModal(l) {
               on: async () => {
                 if (!me) return openAuth('login');
                 if (l.owner === me) return toast('هذا إعلانك');
-                await st.set('orders', uid(), { lid: l.id, title: l.title, price: effPrice(l), seller: l.owner, buyer: me, method: pm, status: 'جديد', t: now() });
-                await st.set('messages', uid(), { lid: l.id, title: l.title, from: me, to: l.owner, text: `مرحباً، قمت بطلب "${l.title}" بسعر ${fmt(effPrice(l), l.cur)} (${PAYS[pm]}).`, t: now() });
+                await st.set('orders', uid(), { lid: l.id, title: l.title, price: effPrice(l), seller: l.owner, buyer: me, method: pm, status: 'جديد', ...(selSize ? { size: selSize } : {}), t: now() });
+                await st.set('messages', uid(), { lid: l.id, title: l.title, from: me, to: l.owner, text: `مرحباً، قمت بطلب "${l.title}"${selSize ? ' (القياس: ' + selSize + ')' : ''} بسعر ${fmt(effPrice(l), l.cur)} (${PAYS[pm]}).`, t: now() });
                 coin();
                 chat = { lid: l.id, title: l.title, other: l.owner };
                 tab = 'msg'; modal = null;
