@@ -196,6 +196,9 @@ const FOUNDER_PHONE = '07806134010';
 let CARD_NO = '';
 let CLOUDINARY_CLOUD = '';
 let CLOUDINARY_PRESET = '';
+let IG_WEBHOOK = '';
+let IG_AUTO = false;
+let IG_SCOPE = 'mine';
 let _deepLinkDone = false;
 const BASE_PUBLIC_URL = 'https://sd2005abdallh-lab.github.io/luqta/';
 const FIREBASE_CONFIG = {
@@ -824,6 +827,75 @@ const digits = s => normNum(s).replace(/\D/g, '');
 const intl = p => { p = digits(p); return p.startsWith('964') ? p : '964' + p.replace(/^0/, ''); };
 const rnd = v => Math.round(v / 250) * 250;
 const catIcon = c => (CATS.find(x => x[1] === c) || ['📦'])[0];
+function normSocialUrl(kind, raw) {
+  const v = String(raw || '').trim();
+  if (!v) return '';
+  if (/^https?:\/\//i.test(v)) return v;
+  const hdl = v.replace(/^@+/, '');
+  if (kind === 'ig') return 'https://www.instagram.com/' + hdl;
+  if (kind === 'tt') return 'https://www.tiktok.com/@' + hdl;
+  if (kind === 'fb') return 'https://www.facebook.com/' + hdl;
+  if (kind === 'tg') return 'https://t.me/' + hdl;
+  return 'https://' + v;
+}
+function socialButtons(sp, labelTxt = '') {
+  const sc = (sp && sp.social) || {};
+  const list = [
+    ['ig', '📸 إنستغرام', '#e1306c'],
+    ['tt', '🎵 تيك توك', '#111827'],
+    ['fb', '📘 فيسبوك', '#1877f2'],
+    ['tg', '✈️ تلغرام', '#0284c7'],
+    ['web', '🌐 الموقع', '#059669']
+  ].map(([k, lbl, col]) => [k, lbl, col, normSocialUrl(k, sc[k])]).filter(x => x[3]);
+  if (!list.length) return null;
+  return h('div', { style: 'margin-top:8px' },
+    labelTxt && h('div', { cls: 'mu', style: 'font-size:11px;font-weight:700;margin-bottom:4px' }, labelTxt),
+    h('div', { cls: 'row wrap', style: 'gap:6px' },
+      list.map(([k, lbl, col, url]) =>
+        h('a', {
+          cls: 'btn s', target: '_blank', rel: 'noopener', href: url,
+          style: `padding:5px 10px;font-size:11.5px;border-color:${col};color:${col};text-decoration:none`
+        }, lbl)
+      )
+    )
+  );
+}
+function buildIgCaption(l) {
+  const sz = (l.sizes && l.sizes.length) ? ('\n📏 القياسات: ' + l.sizes.join('، ')) : '';
+  const dlv = (l.delivScope === 'all' || l.isDropship) ? 'لكل محافظات العراق' : (l.city || 'العراق');
+  return `${l.title}\n💰 السعر: ${fmt(effPrice(l), l.cur)}${sz}\n🚚 التوصيل: ${dlv}\n🔗 اطلبه الآن من لُقطة:\n${BASE_PUBLIC_URL}?ad=${encodeURIComponent(l.id)}\n\n#لقطة #سوق_العراق #تسوق_اونلاين #العراق`;
+}
+async function triggerIgWebhook(l, manual = false) {
+  if (!IG_WEBHOOK) {
+    if (manual) toast('⚠️ أضف رابط Webhook في إعدادات المنشئ أولاً');
+    return;
+  }
+  const imgItem = (l.media || []).find(m => !m.v && mu(m));
+  const imgUrl = imgItem ? mu(imgItem) : '';
+  if (!/^https?:\/\//i.test(imgUrl)) {
+    if (manual) toast('⚠️ إنستغرام يتطلب رابط صورة مباشر (فعّل Cloudinary ثم أعد رفع الصورة)');
+    return;
+  }
+  try {
+    if (manual) toast('⏳ جاري إرسال المنتج للنشر على إنستغرام...');
+    const res = await fetch(IG_WEBHOOK, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        image_url: imgUrl,
+        caption: buildIgCaption(l),
+        title: l.title,
+        price: fmt(effPrice(l), l.cur),
+        url: BASE_PUBLIC_URL + '?ad=' + encodeURIComponent(l.id),
+        id: l.id,
+        owner: l.owner
+      })
+    });
+    if (manual) toast(res.ok ? '✅ تم إرسال المنتج إلى إنستغرام بنجاح' : '⚠️ فشل الإرسال، تأكد من رابط Make.com');
+  } catch (er) {
+    if (manual) toast('⚠️ تعذر الاتصال بـ Webhook');
+  }
+}
 
 function toast(m) {
   const t = $('#t');
@@ -1082,6 +1154,9 @@ async function savePlatformSettings(extra = {}) {
     cardNo: CARD_NO,
     cloudinaryCloud: CLOUDINARY_CLOUD,
     cloudinaryPreset: CLOUDINARY_PRESET,
+    igWebhook: IG_WEBHOOK,
+    igAuto: IG_AUTO,
+    igScope: IG_SCOPE,
     appLogo: appLogo !== DEFAULT_LOGO ? appLogo : '',
     ...extra
   };
@@ -1100,6 +1175,9 @@ if (fbDb) {
       if (s.cardNo) CARD_NO = s.cardNo;
       if (typeof s.cloudinaryCloud === 'string') CLOUDINARY_CLOUD = s.cloudinaryCloud;
       if (typeof s.cloudinaryPreset === 'string') CLOUDINARY_PRESET = s.cloudinaryPreset;
+      if (typeof s.igWebhook === 'string') IG_WEBHOOK = s.igWebhook;
+      if (typeof s.igAuto === 'boolean') IG_AUTO = s.igAuto;
+      if (s.igScope === 'mine' || s.igScope === 'all') IG_SCOPE = s.igScope;
       if (typeof s.appLogo === 'string') {
         appLogo = s.appLogo || DEFAULT_LOGO;
         try { if (s.appLogo) localStorage.setItem('lq_logo', s.appLogo); else localStorage.removeItem('lq_logo'); } catch (e) {}
@@ -2198,7 +2276,8 @@ async function publish(f) {
   const t = now();
   const needsApproval = isJob && !isFounderUser(me);
   const aUid = await ensureAnonAuth();
-  await st.set('listings', uid(), {
+  const newLid = uid();
+  const newDocData = {
     owner: me,
     authUid: aUid,
     title: f.title.trim(),
@@ -2227,7 +2306,11 @@ async function publish(f) {
     modApproved: false,
     created: t,
     exp: qt.type === 'user' ? t + MONTH : 0
-  });
+  };
+  await st.set('listings', newLid, newDocData);
+  if (!needsApproval && !needsModReview && IG_AUTO && IG_WEBHOOK && (IG_SCOPE === 'all' || (IG_SCOPE === 'mine' && admin))) {
+    triggerIgWebhook({ id: newLid, ...newDocData }, false);
+  }
   coin();
   pend = [];
   modal = null;
@@ -3229,6 +3312,20 @@ function profV() {
       f('name', 'الاسم أو اسم المتجر'),
       f('phone', 'رقم الهاتف (واتساب)'),
       h('label', {}, 'المحافظة'), v.city,
+      (() => {
+        const sc = (prof(me).social) || {};
+        v.soc_ig = h('input', { placeholder: 'إنستغرام (مثال: @luqta.iq أو الرابط)', value: sc.ig || '' });
+        v.soc_tt = h('input', { placeholder: 'تيك توك (مثال: @luqta.iq أو الرابط)', value: sc.tt || '' });
+        v.soc_fb = h('input', { placeholder: 'فيسبوك (اسم الصفحة أو الرابط)', value: sc.fb || '' });
+        v.soc_tg = h('input', { placeholder: 'تلغرام (مثال: @luqta_iq أو الرابط)', value: sc.tg || '' });
+        v.soc_web = h('input', { placeholder: 'موقع إلكتروني (اختياري)', value: sc.web || '' });
+        return h('div', { cls: 'card', style: 'background:var(--pr2);border-color:transparent;margin-top:10px' },
+          h('label', { style: 'margin-top:0;color:var(--pr)' }, '🌐 روابط صفحات المتجر على التواصل الاجتماعي (تظهر بمتجرك ومنتجاتك)'),
+          h('div', { cls: 'g2' }, v.soc_ig, v.soc_tt),
+          h('div', { cls: 'g2', style: 'margin-top:6px' }, v.soc_fb, v.soc_tg),
+          h('div', { style: 'margin-top:6px' }, v.soc_web)
+        );
+      })(),
       isPermFree && h('div', { cls: 'card', style: 'background:var(--pr2);border-color:transparent;margin-top:10px' },
         h('label', { style: 'margin-top:0;color:var(--pr)' }, '🌟 ميزة العضوية المجانية الدائمة — كيف يراسلك المشترون؟'),
         h('select', {
@@ -3245,9 +3342,16 @@ function profV() {
             click: async () => {
               const nmV = v.name.value.trim();
               if (hasBlockedSexualContent(nmV)) return toast('🚫 الاسم غير مناسب، يرجى اختيار اسم لائق');
-              await st.set('profiles', me, { name: nmV, phone: v.phone.value.trim(), city: v.city.value, avatar: myAv, contactPref: myContactPref });
+              const socialObj = {
+                ig: v.soc_ig ? v.soc_ig.value.trim() : '',
+                tt: v.soc_tt ? v.soc_tt.value.trim() : '',
+                fb: v.soc_fb ? v.soc_fb.value.trim() : '',
+                tg: v.soc_tg ? v.soc_tg.value.trim() : '',
+                web: v.soc_web ? v.soc_web.value.trim() : ''
+              };
+              await st.set('profiles', me, { name: nmV, phone: v.phone.value.trim(), city: v.city.value, avatar: myAv, contactPref: myContactPref, social: socialObj });
               const acc = D.accounts.find(a => a.id === me);
-              if (acc) await st.set('accounts', me, { ...acc, name: nmV, phone: v.phone.value.trim(), city: v.city.value, avatar: myAv, contactPref: myContactPref });
+              if (acc) await st.set('accounts', me, { ...acc, name: nmV, phone: v.phone.value.trim(), city: v.city.value, avatar: myAv, contactPref: myContactPref, social: socialObj });
               toast('تم حفظ البيانات ✓');
               render();
             }
@@ -3679,7 +3783,7 @@ function adminV() {
     );
   } else if (atab === 'users') {
     const bcast = h('textarea', { rows: 2, placeholder: 'اكتب رسالة جماعية أو إشعاراً لجميع المسجلين...' });
-    let cldNameInp, cldPreInp;
+    let cldNameInp, cldPreInp, igWhInp, igAutoChk, igScopeMine, igScopeAll;
       const pInp = h('input', { type: 'number', value: SUB_PRICE });
     const cInp = h('input', { value: CARD_NO });
     const mInp = h('input', { type: 'number', value: MIN_DROP_COMM });
@@ -3797,6 +3901,9 @@ function adminV() {
             CARD_NO = cInp.value.trim() || CARD_NO;
             CLOUDINARY_CLOUD = cldNameInp.value.trim();
             CLOUDINARY_PRESET = cldPreInp.value.trim();
+            IG_WEBHOOK = igWhInp.value.trim();
+            IG_AUTO = !!igAutoChk.checked;
+            IG_SCOPE = igScopeAll.checked ? 'all' : 'mine';
             savePlatformSettings();
             toast('تم تحديث إعدادات المنصة للجميع ✓'); render();
           }
@@ -3805,6 +3912,13 @@ function adminV() {
         h('div', { cls: 'row wrap', style: 'gap:6px;margin-top:4px' },
           cldNameInp = h('input', { placeholder: 'Cloud Name (مثلاً: dxyz123)', value: CLOUDINARY_CLOUD, style: 'flex:1;min-width:130px;font-size:12px' }),
           cldPreInp = h('input', { placeholder: 'Upload Preset (Unsigned)', value: CLOUDINARY_PRESET, style: 'flex:1;min-width:130px;font-size:12px' })
+        ),
+        h('div', { cls: 'mu', style: 'margin-top:10px;font-weight:700;color:#e1306c' }, '📸 النشر التلقائي على إنستغرام (Make.com — للمنشئ فقط):'),
+        igWhInp = h('input', { placeholder: 'رابط Webhook من Make.com (https://hook...)', value: IG_WEBHOOK, style: 'margin-top:4px;font-size:12px' }),
+        h('div', { cls: 'ck', style: 'margin-top:6px' },
+          h('label', {}, igAutoChk = h('input', { type: 'checkbox', checked: IG_AUTO }), 'تفعيل النشر التلقائي عند نشر منتج جديد'),
+          h('label', {}, igScopeMine = h('input', { type: 'radio', name: 'igscope', checked: IG_SCOPE !== 'all' }), 'منتجاتي فقط'),
+          h('label', {}, igScopeAll = h('input', { type: 'radio', name: 'igscope', checked: IG_SCOPE === 'all' }), 'جميع المنتجات')
         )
       ),
       h('b', { style: 'display:block;margin:8px 0 4px' }, 'قائمة المسجلين:'),
@@ -4468,6 +4582,11 @@ function detailModal(l) {
           on: () => { modal = { k: 'seller', ownerId: l.owner }; render(); }
         }, tr('sellerStoreBtn'))
       ),
+      socialButtons(sp, 'حسابات التاجر على التواصل الاجتماعي:'),
+      admin && h('button', {
+        cls: 'btn s', style: 'margin-top:8px;width:100%;border-color:#e1306c;color:#e1306c',
+        on: () => triggerIgWebhook(l, true)
+      }, '📸 نشر على إنستغرام الآن (للمنشئ فقط)'),
       h('button', {
         cls: 'btn d', style: 'margin-top:8px;width:100%',
         on: async () => {
@@ -4710,7 +4829,8 @@ function sellerModal(ownerId) {
               tab = 'msg'; modal = null; render();
             }
           }, tr('chatSellerBtn'))
-        )
+        ),
+        socialButtons(sp, 'صفحات المتجر:')
       ),
       items.length ? h('div', { cls: items.length === 1 ? 'grid one' : 'grid' }, items.map(cardNew)) : h('div', { cls: 'empty' }, 'لا توجد منتجات نشطة حالياً لهذا المتجر.')
     )
