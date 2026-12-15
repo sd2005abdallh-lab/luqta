@@ -941,6 +941,52 @@ async function triggerIgWebhook(l, manual = false, btnEl = null) {
   }
 }
 
+async function quickSocialShare(l, btnEl = null) {
+  const cap = buildIgCaption(l);
+  try { await navigator.clipboard.writeText(cap); } catch (e) {}
+  const origTxt = btnEl ? btnEl.textContent : '';
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳ جاري تجهيز الصورة والوصف...'; }
+  const imgItem = (l.media || []).find(m => !m.v && mu(m));
+  const imgUrl = imgItem ? mu(imgItem) : '';
+  try {
+    if (imgUrl && navigator.share) {
+      const res = await fetch(imgUrl);
+      const blob = await res.blob();
+      const ext = (blob.type && blob.type.includes('png')) ? 'png' : 'jpg';
+      const file = new File([blob], 'luqta_' + (l.id || 'item') + '.' + ext, { type: blob.type || 'image/jpeg' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        if (btnEl) { btnEl.disabled = false; btnEl.textContent = '✅ تم نسخ الوصف وفتح المشاركة ✓'; }
+        toast('✅ تم نسخ الوصف! اختر إنستغرام أو تيك توك');
+        await navigator.share({ files: [file], title: l.title || 'لُقطة', text: cap });
+        setTimeout(() => { if (btnEl) btnEl.textContent = origTxt; }, 3000);
+        return;
+      }
+    }
+  } catch (er) {
+    if (er && er.name === 'AbortError') {
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = origTxt; }
+      return;
+    }
+  }
+  if (imgUrl) {
+    try {
+      const a = document.createElement('a');
+      a.href = imgUrl;
+      a.download = 'luqta_' + (l.id || 'item') + '.jpg';
+      a.target = '_blank';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e) {}
+  }
+  if (btnEl) {
+    btnEl.disabled = false;
+    btnEl.textContent = '✅ تم نسخ الوصف وتنزيل الصورة ✓';
+    setTimeout(() => { btnEl.textContent = origTxt; }, 3200);
+  }
+  toast('✅ تم نسخ الوصف! الصقه عند النشر بإنستغرام أو تيك توك');
+}
+
 function toast(m) {
   const t = $('#t');
   t.textContent = m;
@@ -4715,9 +4761,9 @@ function detailModal(l) {
       ),
       socialButtons(sp, 'حسابات التاجر على التواصل الاجتماعي:'),
       admin && h('button', {
-        cls: 'btn s', style: 'margin-top:8px;width:100%;border-color:#e1306c;color:#e1306c',
-        on: (e) => triggerIgWebhook(l, true, e.currentTarget)
-      }, '📸 نشر على إنستغرام الآن (للمنشئ فقط)'),
+        cls: 'btn s', style: 'margin-top:8px;width:100%;border-color:#e1306c;color:#e1306c;font-weight:800',
+        on: (e) => quickSocialShare(l, e.currentTarget)
+      }, '📲 نشر سريع (إنستا / تيك توك / فيس)'),
       h('button', {
         cls: 'btn d', style: 'margin-top:8px;width:100%',
         on: async () => {
