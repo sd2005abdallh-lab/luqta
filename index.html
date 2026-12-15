@@ -877,9 +877,28 @@ async function triggerIgWebhook(l, manual = false, btnEl = null) {
     return;
   }
   const imgItem = (l.media || []).find(m => !m.v && mu(m));
-  const imgUrl = imgItem ? mu(imgItem) : '';
+  let imgUrl = imgItem ? mu(imgItem) : '';
+  if (imgUrl && imgUrl.startsWith('data:image/') && (IMGBB_KEY || (CLOUDINARY_CLOUD && CLOUDINARY_PRESET))) {
+    if (manual) {
+      toast('☁️ جاري رفع الصورة القديمة إلى ImgBB...');
+      if (btnEl) btnEl.disabled = true;
+      setBtn('☁️ جاري تجهيز الصورة ورفعها...', '#6b7280');
+    }
+    const uploaded = await uploadImageCloud(imgUrl);
+    if (/^https?:\/\//i.test(uploaded)) {
+      imgUrl = uploaded;
+      if (typeof imgItem === 'string') {
+        const idx = (l.media || []).indexOf(imgItem);
+        if (idx >= 0) l.media[idx] = uploaded;
+      } else if (imgItem && typeof imgItem === 'object') {
+        imgItem.u = uploaded;
+      }
+      try { await st.set('listings', l.id, { media: l.media }); } catch (e) {}
+    }
+  }
   if (!/^https?:\/\//i.test(imgUrl)) {
-    const msg = '⚠️ صورة هذا المنتج قديمة (بدون رابط ImgBB) — أعد نشره أو ارفع صورة جديدة';
+    if (manual && btnEl) btnEl.disabled = false;
+    const msg = '⚠️ لا توجد صورة صالحة للنشر على إنستغرام';
     if (manual) { toast(msg); setBtn(msg, '#b45309'); }
     return;
   }
@@ -3962,18 +3981,31 @@ function adminV() {
         ),
         h('button', {
           cls: 'btn s', style: 'width:100%;margin-top:8px',
-          on: () => {
-            SUB_PRICE = Math.max(1000, +pInp.value || 30000);
-            MIN_DROP_COMM = Math.max(1000, +mInp.value || 4000);
-            CARD_NO = cInp.value.trim() || CARD_NO;
-            IMGBB_KEY = imgbbInp.value.trim();
-            CLOUDINARY_CLOUD = cldNameInp.value.trim();
-            CLOUDINARY_PRESET = cldPreInp.value.trim();
-            IG_WEBHOOK = igWhInp.value.trim();
-            IG_AUTO = !!igAutoChk.checked;
-            IG_SCOPE = igScopeAll.checked ? 'all' : 'mine';
-            savePlatformSettings();
-            toast('تم تحديث إعدادات المنصة للجميع ✓'); render();
+          on: async (e) => {
+            const btn = e.currentTarget;
+            const nextSub = Math.max(1000, +pInp.value || 30000);
+            const nextDrop = Math.max(1000, +mInp.value || 4000);
+            const nextCard = cInp.value.trim() || CARD_NO;
+            const nextImgbb = imgbbInp.value.trim();
+            const nextCldN = cldNameInp.value.trim();
+            const nextCldP = cldPreInp.value.trim();
+            const nextIgWh = igWhInp.value.trim();
+            const nextIgAuto = !!igAutoChk.checked;
+            const nextIgScope = igScopeAll.checked ? 'all' : 'mine';
+            let prev = null;
+            try { prev = JSON.parse(localStorage.getItem('lq_platform_cfg') || 'null'); } catch (er) {}
+            const isSame = prev && Number(prev.subPrice) === nextSub && Number(prev.minDropComm) === nextDrop && (prev.cardNo || '') === nextCard && (prev.imgbbKey || '') === nextImgbb && (prev.cloudinaryCloud || '') === nextCldN && (prev.cloudinaryPreset || '') === nextCldP && (prev.igWebhook || '') === nextIgWh && Boolean(prev.igAuto) === nextIgAuto && (prev.igScope || 'mine') === nextIgScope;
+            if (isSame) {
+              toast('ℹ️ الإعدادات محفوظة مسبقاً ✓');
+              btn.textContent = 'ℹ️ محفوظ مسبقاً ✓';
+              setTimeout(() => { btn.textContent = 'حفظ الإعدادات'; }, 2600);
+              return;
+            }
+            SUB_PRICE = nextSub; MIN_DROP_COMM = nextDrop; CARD_NO = nextCard; IMGBB_KEY = nextImgbb; CLOUDINARY_CLOUD = nextCldN; CLOUDINARY_PRESET = nextCldP; IG_WEBHOOK = nextIgWh; IG_AUTO = nextIgAuto; IG_SCOPE = nextIgScope;
+            await savePlatformSettings();
+            toast('✅ تم حفظ الإعدادات بنجاح!');
+            btn.textContent = '✅ تم الحفظ بنجاح!';
+            setTimeout(() => { btn.textContent = 'حفظ الإعدادات'; }, 2600);
           }
         }, 'حفظ الإعدادات'),
         h('div', { cls: 'mu', style: 'margin-top:10px;font-weight:700;color:var(--pr)' }, '🖼️ مفتاح ImgBB لروابط الصور المباشرة (مجاني ويعمل بالعراق):'),
@@ -3983,8 +4015,8 @@ function adminV() {
           cldNameInp = h('input', { placeholder: 'Cloud Name (مثلاً: dxyz123)', value: CLOUDINARY_CLOUD, style: 'flex:1;min-width:130px;font-size:12px' }),
           cldPreInp = h('input', { placeholder: 'Upload Preset (Unsigned)', value: CLOUDINARY_PRESET, style: 'flex:1;min-width:130px;font-size:12px' })
         ),
-        h('div', { cls: 'mu', style: 'margin-top:10px;font-weight:700;color:#e1306c' }, '📸 النشر التلقائي على إنستغرام (Make.com — للمنشئ فقط):'),
-        igWhInp = h('input', { placeholder: 'رابط Webhook من Make.com (https://hook...)', value: IG_WEBHOOK, style: 'margin-top:4px;font-size:12px' }),
+        h('div', { cls: 'mu', style: 'margin-top:10px;font-weight:700;color:#e1306c' }, '📸 النشر التلقائي على إنستغرام (Activepieces — للمنشئ فقط):'),
+        igWhInp = h('input', { placeholder: 'رابط Webhook من Activepieces', value: IG_WEBHOOK, style: 'margin-top:4px;font-size:12px' }),
         h('div', { cls: 'ck', style: 'margin-top:6px' },
           h('label', {}, igAutoChk = h('input', { type: 'checkbox', checked: IG_AUTO }), 'تفعيل النشر التلقائي عند نشر منتج جديد'),
           h('label', {}, igScopeMine = h('input', { type: 'radio', name: 'igscope', checked: IG_SCOPE !== 'all' }), 'منتجاتي فقط'),
@@ -3992,18 +4024,31 @@ function adminV() {
         ),
         h('button', {
           cls: 'btn', style: 'width:100%;margin-top:10px',
-          on: async () => {
-            SUB_PRICE = Math.max(1000, +pInp.value || 30000);
-            MIN_DROP_COMM = Math.max(1000, +mInp.value || 4000);
-            CARD_NO = cInp.value.trim() || CARD_NO;
-            IMGBB_KEY = imgbbInp.value.trim();
-            CLOUDINARY_CLOUD = cldNameInp.value.trim();
-            CLOUDINARY_PRESET = cldPreInp.value.trim();
-            IG_WEBHOOK = igWhInp.value.trim();
-            IG_AUTO = !!igAutoChk.checked;
-            IG_SCOPE = igScopeAll.checked ? 'all' : 'mine';
+          on: async (e) => {
+            const btn = e.currentTarget;
+            const nextSub = Math.max(1000, +pInp.value || 30000);
+            const nextDrop = Math.max(1000, +mInp.value || 4000);
+            const nextCard = cInp.value.trim() || CARD_NO;
+            const nextImgbb = imgbbInp.value.trim();
+            const nextCldN = cldNameInp.value.trim();
+            const nextCldP = cldPreInp.value.trim();
+            const nextIgWh = igWhInp.value.trim();
+            const nextIgAuto = !!igAutoChk.checked;
+            const nextIgScope = igScopeAll.checked ? 'all' : 'mine';
+            let prev = null;
+            try { prev = JSON.parse(localStorage.getItem('lq_platform_cfg') || 'null'); } catch (er) {}
+            const isSame = prev && Number(prev.subPrice) === nextSub && Number(prev.minDropComm) === nextDrop && (prev.cardNo || '') === nextCard && (prev.imgbbKey || '') === nextImgbb && (prev.cloudinaryCloud || '') === nextCldN && (prev.cloudinaryPreset || '') === nextCldP && (prev.igWebhook || '') === nextIgWh && Boolean(prev.igAuto) === nextIgAuto && (prev.igScope || 'mine') === nextIgScope;
+            if (isSame) {
+              toast('ℹ️ الإعدادات محفوظة مسبقاً ✓');
+              btn.textContent = 'ℹ️ محفوظ مسبقاً ✓';
+              setTimeout(() => { btn.textContent = '💾 حفظ جميع الإعدادات'; }, 2600);
+              return;
+            }
+            SUB_PRICE = nextSub; MIN_DROP_COMM = nextDrop; CARD_NO = nextCard; IMGBB_KEY = nextImgbb; CLOUDINARY_CLOUD = nextCldN; CLOUDINARY_PRESET = nextCldP; IG_WEBHOOK = nextIgWh; IG_AUTO = nextIgAuto; IG_SCOPE = nextIgScope;
             await savePlatformSettings();
-            toast('✅ تم حفظ جميع الإعدادات بنجاح'); render();
+            toast('✅ تم حفظ جميع الإعدادات بنجاح!');
+            btn.textContent = '✅ تم الحفظ بنجاح!';
+            setTimeout(() => { btn.textContent = '💾 حفظ جميع الإعدادات'; }, 2600);
           }
         }, '💾 حفظ جميع الإعدادات')
       ),
