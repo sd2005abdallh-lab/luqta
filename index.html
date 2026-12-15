@@ -2493,6 +2493,46 @@ async function activateMerchant(id, on, days = 30, isFree = false, isUnlimited =
   toast(on ? `تم التفعيل لمدة ${days} يوم وتحويل إعلاناته لدائمة ✓` : 'تم إلغاء الاشتراك');
 }
 
+function todayStr() {
+  try {
+    return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
+  } catch (e) {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+let _visitTracked = false;
+async function trackSiteVisit() {
+  if (_visitTracked || !fbDb) return;
+  _visitTracked = true;
+  try {
+    if (me === 'u_founder' || admin) return;
+    if (sessionStorage.getItem('lq_ses_v')) return;
+    sessionStorage.setItem('lq_ses_v', '1');
+    const isUniq = !localStorage.getItem('lq_u_v');
+    if (isUniq) localStorage.setItem('lq_u_v', '1');
+    const isPwa = isInstalledApp() && !localStorage.getItem('lq_pwa_v');
+    if (isPwa) localStorage.setItem('lq_pwa_v', '1');
+    const tKey = todayStr();
+    const ref = fbDb.collection('lq_stats').doc('site_traffic');
+    await fbDb.runTransaction(async tx => {
+      const snap = await tx.get(ref);
+      const d = snap.exists ? (snap.data() || {}) : {};
+      const nextTotal = (Number(d.totalVisits) || 0) + 1;
+      const nextUniq = (Number(d.uniqueVisitors) || 0) + (isUniq ? 1 : 0);
+      const nextToday = (d.todayKey === tKey ? (Number(d.todayVisits) || 0) : 0) + 1;
+      const nextPwa = (Number(d.pwaVisits) || 0) + (isPwa ? 1 : 0);
+      tx.set(ref, {
+        totalVisits: nextTotal,
+        uniqueVisitors: nextUniq,
+        todayKey: tKey,
+        todayVisits: nextToday,
+        pwaVisits: nextPwa,
+        lastVisitAt: Date.now()
+      }, { merge: true });
+    });
+  } catch (e) {}
+}
+
 function trackView(l) {
   if (!me || l.owner === me) return;
   const id = l.id + '_' + me;
@@ -4367,6 +4407,30 @@ function adminV() {
       h('b', { style: 'color:var(--pr)' }, `✨ إشعار تصنيف ذكي: ${smartQueue.length} إعلان قديم مقترح تعديل فئته بانتظار موافقتك`),
       h('button', { cls: 'btn', on: { click: () => { atab = 'smartcat'; render(); } } }, '👁️ مراجعة والموافقة')
     ),
+    (() => {
+      const trf = D.stats.find(x => x.id === 'site_traffic') || {};
+      const tKey = todayStr();
+      const todayCnt = trf.todayKey === tKey ? (Number(trf.todayVisits) || 0) : 0;
+      const uniqCnt = Number(trf.uniqueVisitors) || 0;
+      const totalCnt = Number(trf.totalVisits) || 0;
+      const pwaCnt = Number(trf.pwaVisits) || 0;
+      const box = (lbl, val, col) => h('div', { style: 'background:var(--bg);padding:8px 10px;border-radius:10px;text-align:center' },
+        h('div', { style: `font-size:18px;font-weight:800;color:${col}` }, String(val.toLocaleString('en-US'))),
+        h('div', { cls: 'mu', style: 'font-size:11px;margin-top:2px' }, lbl)
+      );
+      return h('div', { cls: 'card', style: 'margin-bottom:10px;border:1.5px solid var(--pr2)' },
+        h('div', { cls: 'row sp', style: 'margin-bottom:8px' },
+          h('b', { style: 'font-size:13px;color:var(--pr)' }, '📊 إحصائيات زوار الموقع والتطبيق (مباشر)'),
+          h('span', { cls: 'mu', style: 'font-size:11px' }, `المسجلون: ${D.accounts.length}`)
+        ),
+        h('div', { style: 'display:grid;grid-template-columns:repeat(2,1fr);gap:8px' },
+          box('زوار اليوم', todayCnt, 'var(--pr)'),
+          box('الأشخاص (بدون تكرار)', uniqCnt, '#2563eb'),
+          box('إجمالي الزيارات', totalCnt, '#0f172a'),
+          box('منزّلين التطبيق (PWA)', pwaCnt, '#d97706')
+        )
+      );
+    })(),
     h('div', { cls: 'chips' },
       [
         ['modq', `🚨 مراجعة المخالفات (${D.listings.filter(l => !isListingSafe(l)).length})`],
@@ -5112,7 +5176,7 @@ function render(keepFocus = 0) {
   if (ch) ch.scrollTop = ch.scrollHeight;
 }
 
-const APP_VER = '22';
+const APP_VER = '23';
 (function checkPwaUpdate() {
   try {
     const prevV = localStorage.getItem('lq_app_ver');
@@ -5140,6 +5204,7 @@ const APP_VER = '22';
   } catch (e) {}
 })();
 handleDeepLink();
+trackSiteVisit();
 render();
 </script>
 </body>
