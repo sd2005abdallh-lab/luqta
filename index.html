@@ -1170,7 +1170,7 @@ const st = {
     if (fbDb) {
       if (c === 'listings' && !D[c].length) {
         try {
-          fbDb.collection('lq_listings').orderBy('created', 'desc').limit(20).get().then(snap => {
+          fbDb.collection('lq_listings').orderBy('created', 'desc').limit(50).get().then(snap => {
             if (!_initCols.listings && !D.listings.length && snap && !snap.empty) {
               const fastArr = [];
               snap.forEach(doc => { const d = doc.data(); if (d) fastArr.push({ ...d, id: doc.id }); });
@@ -1449,7 +1449,7 @@ function hasBlockedSexualContent(txt) {
   return false;
 }
 
-const isListingSafe = l => l && (l.modApproved || (!l.flaggedModeration && !(l.media || []).some(m => m.flaggedImg) && !hasBlockedSexualContent((l.title || '') + ' ' + (l.desc || '') + ' ' + (l.sub || ''))));
+const isListingSafe = l => l && (l.modApproved || isFounderUser(l.owner) || (!l.flaggedModeration && !(l.media || []).some(m => m.flaggedImg) && !hasBlockedSexualContent((l.title || '') + ' ' + (l.desc || '') + ' ' + (l.sub || ''))));
 
 async function scanAndPurgeUnsafeListings(silent = false) {
   const bad = D.listings.filter(l => !isListingSafe(l));
@@ -3542,7 +3542,7 @@ function adminV() {
   const actvMerch = D.merchants.filter(m => m.until > now());
   const dropOrders = D.orders.filter(o => o.isDropship).sort((a, b) => b.t - a.t);
   const estProfit = dropOrders.reduce((s, o) => s + (o.commission || MIN_DROP_COMM), 0);
-  const nm = id => prof(id).name || id.slice(0, 6);
+  const nm = id => prof(id).name || String(id || '—').slice(0, 6);
 
   let body = null;
 
@@ -3575,20 +3575,20 @@ function adminV() {
                 h('button', {
                   cls: 'btn', style: 'flex:1',
                   on: {
-                    click: () => {
+                    click: async () => {
                       l.cat = item.cat;
                       l.sub = item.sub;
-                      LS.p('listings', D.listings);
+                      await st.set('listings', l.id, { cat: item.cat, sub: item.sub });
                       if (l.owner && l.owner !== me) {
-                        D.messages.push({
-                          id: uid(), lid: l.id, title: l.title, from: 'system', to: l.owner,
+                        const mid = uid();
+                        await st.set('messages', mid, {
+                          lid: l.id, title: l.title, from: 'system', to: l.owner,
                           text: `✨ تم تحديث تصنيف إعلانك «${l.title}» إلى: ${item.cat} (${item.sub}) لتحسين ظهوره للمشترين.`,
                           t: now(), r: false
                         });
-                        LS.p('messages', D.messages);
                       }
                       smartQueue.splice(qIdx, 1);
-                      toast('✅ تم تعديل الفئة وإشعار صاحب الإعلان');
+                      toast('✅ تم حفظ التصنيف الجديد للجميع في السيرفر ✓');
                       render();
                     }
                   }
@@ -4306,15 +4306,36 @@ function adminV() {
         h('b', { style: 'font-size:12.5px' }, unsafeCnt ? `🚨 يوجد ${unsafeCnt} إعلان بانتظار قرارك (إبقاء أو مسح)` : '🛡️ الرقابة التلقائية مفعّلة (تُعرض للمنشئ قبل المسح)'),
         h('button', { cls: 'btn d', on: { click: () => { atab = 'modq'; render(); } } }, `🛡️ عرض المراجعة (${unsafeCnt})`)
       ),
-      D.listings.filter(alive).sort((a, b) => b.created - a.created).map(l =>
-        h('div', { cls: 'card row sp wrap' },
-          h('div', {}, h('b', {}, l.title), h('div', { cls: 'mu' }, `${nm(l.owner)} • ${fmt(l.price)}` + (l.isDropship ? ` • مصدر: ${l.sourcePlatform}` : ''))),
-          h('div', { cls: 'row' },
+      D.listings.slice().sort((a, b) => (b.created || 0) - (a.created || 0)).map(l => {
+        const isVis = alive(l);
+        const whyHidden = !isVis ? (
+          l.pendingApproval ? '⏳ بانتظار الموافقة' :
+          !isListingSafe(l) ? '🛡️ معلّق بالمراجعة' :
+          (l.type !== 'merchant' && l.exp && l.exp <= now()) ? '⏰ منتهي الصلاحية' : '🚫 مخفي'
+        ) : '';
+        return h('div', { cls: 'card row sp wrap', style: isVis ? '' : 'border:1.5px solid #f59e0b;background:#fffbeb' },
+          h('div', {},
+            h('div', { cls: 'row wrap', style: 'gap:6px' },
+              h('b', {}, l.title || 'بدون عنوان'),
+              !isVis && h('span', { cls: 'bd am' }, whyHidden)
+            ),
+            h('div', { cls: 'mu' }, `${nm(l.owner)} • ${fmt(l.price, l.cur)}` + (l.isDropship && l.sourcePlatform ? ` • مصدر: ${l.sourcePlatform}` : ''))
+          ),
+          h('div', { cls: 'row wrap', style: 'gap:6px' },
+            !isVis && h('button', {
+              cls: 'btn',
+              on: {
+                click: async () => {
+                  await st.set('listings', l.id, { pendingApproval: false, flaggedModeration: false, modApproved: true, exp: l.type === 'merchant' ? null : (now() + 90 * DAY) });
+                  toast('✅ تم إظهار الإعلان في السوق للجميع!');
+                }
+              }
+            }, '✅ إظهار'),
             h('button', { cls: 'btn s', on: { click: () => startEditListing(l) } }, '✏️ تعديل'),
             h('button', { cls: 'btn d', on: { click: () => confirmDel(l) } }, 'حذف')
           )
-        )
-      )
+        );
+      })
     );
   } else if (atab === 'rep') {
     body = h('div', {}, D.reports.length ? D.reports.map(r =>
@@ -4356,7 +4377,7 @@ function adminV() {
         ['free', '♾️ عضويات مجانية'],
         ['users', '👥 المسجلين والحفظ'],
         ['req', `⭐ الاشتراكات (${pendReqs.length})`],
-        ['ads', '📋 كل الإعلانات'],
+        ['ads', `📋 كل الإعلانات (${D.listings.length})`],
         ['rep', `🚩 البلاغات (${D.reports.length})`],
         ['smartcat', `✨ تصنيف ذكي (${smartQueue.length})`]
       ].map(([k, l]) => h('div', { cls: 'chip' + (atab === k ? ' on' : ''), on: { click: () => { atab = k; render(); } } }, l))
@@ -4372,7 +4393,7 @@ function modV() {
   if (!isMod() && !admin) return homeV();
   const pendJobs = D.listings.filter(l => l.pendingApproval).sort((a, b) => b.created - a.created);
   const allAds = D.listings.filter(alive).sort((a, b) => b.created - a.created);
-  const nm = id => prof(id).name || id.slice(0, 6);
+  const nm = id => prof(id).name || String(id || '—').slice(0, 6);
 
   return h('div', {},
     h('h3', {}, '🛡️ لوحة المشرف (مراجعة الوظائف والمراقبة)'),
@@ -5091,6 +5112,33 @@ function render(keepFocus = 0) {
   if (ch) ch.scrollTop = ch.scrollHeight;
 }
 
+const APP_VER = '21';
+(function checkPwaUpdate() {
+  try {
+    const prevV = localStorage.getItem('lq_app_ver');
+    if (prevV && prevV !== APP_VER) {
+      localStorage.setItem('lq_app_ver', APP_VER);
+      if ('caches' in window) caches.keys().then(ks => ks.forEach(k => caches.delete(k)));
+    } else if (!prevV) {
+      localStorage.setItem('lq_app_ver', APP_VER);
+    }
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js?v=' + APP_VER, { updateViaCache: 'none' }).then(reg => {
+        try { reg.update(); } catch (e) {}
+        reg.addEventListener('updatefound', () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+              toast('🆕 يتوفر تحديث جديد للتطبيق — جاري التحديث...');
+              setTimeout(() => location.reload(), 1200);
+            }
+          });
+        });
+      }).catch(() => {});
+    }
+  } catch (e) {}
+})();
 handleDeepLink();
 render();
 </script>
