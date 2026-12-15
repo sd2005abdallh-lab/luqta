@@ -862,9 +862,10 @@ function socialButtons(sp, labelTxt = '') {
   );
 }
 function buildIgCaption(l) {
-  const sz = (l.sizes && l.sizes.length) ? ('\n📏 القياسات: ' + l.sizes.join('، ')) : '';
+  const desc = (l.desc || '').trim();
+  const sz = (l.sizes && l.sizes.length) ? ('\n📏 القياسات المتوفرة: ' + l.sizes.join('، ')) : '';
   const dlv = (l.delivScope === 'all' || l.isDropship) ? 'لكل محافظات العراق' : (l.city || 'العراق');
-  return `${l.title}\n💰 السعر: ${fmt(effPrice(l), l.cur)}${sz}\n🚚 التوصيل: ${dlv}\n🔗 اطلبه الآن من لُقطة:\n${BASE_PUBLIC_URL}?ad=${encodeURIComponent(l.id)}\n\n#لقطة #سوق_العراق #تسوق_اونلاين #العراق`;
+  return `🔥 لقطة اليوم (${l.title})${desc ? '\n📝 ' + desc : ''}\n💰 السعر: ${fmt(effPrice(l), l.cur)}${sz}\n🚚 التوصيل: ${dlv}\n🔗 اطلبه الآن من لُقطة:\n${BASE_PUBLIC_URL}?ad=${encodeURIComponent(l.id)}\n\n#لقطة #لقطة_اليوم #سوق_العراق #تسوق_اونلاين #العراق`;
 }
 async function triggerIgWebhook(l, manual = false, btnEl = null) {
   const setBtn = (msg, col) => {
@@ -945,22 +946,29 @@ async function quickSocialShare(l, btnEl = null) {
   const cap = buildIgCaption(l);
   try { await navigator.clipboard.writeText(cap); } catch (e) {}
   const origTxt = btnEl ? btnEl.textContent : '';
-  if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳ جاري تجهيز الصورة والوصف...'; }
-  const imgItem = (l.media || []).find(m => !m.v && mu(m));
-  const imgUrl = imgItem ? mu(imgItem) : '';
-  try {
-    if (imgUrl && navigator.share) {
-      const res = await fetch(imgUrl);
+  const imgUrls = (l.media || []).filter(m => !m.v && mu(m)).map(m => mu(m));
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = `⏳ جاري تجهيز ${imgUrls.length || 1} صورة والوصف...`; }
+  const files = [];
+  const blobs = [];
+  for (let i = 0; i < imgUrls.length; i++) {
+    try {
+      const res = await fetch(imgUrls[i]);
       const blob = await res.blob();
       const ext = (blob.type && blob.type.includes('png')) ? 'png' : 'jpg';
-      const file = new File([blob], 'luqta_' + (l.id || 'item') + '.' + ext, { type: blob.type || 'image/jpeg' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        if (btnEl) { btnEl.disabled = false; btnEl.textContent = '✅ تم نسخ الوصف وفتح المشاركة ✓'; }
-        toast('✅ تم نسخ الوصف! اختر إنستغرام أو تيك توك');
-        await navigator.share({ files: [file], title: l.title || 'لُقطة', text: cap });
-        setTimeout(() => { if (btnEl) btnEl.textContent = origTxt; }, 3000);
-        return;
-      }
+      const fname = `luqta_${l.id || 'item'}_${i + 1}.${ext}`;
+      blobs.push({ blob, fname, url: imgUrls[i] });
+      files.push(new File([blob], fname, { type: blob.type || 'image/jpeg' }));
+    } catch (e) {
+      blobs.push({ blob: null, fname: `luqta_${l.id || 'item'}_${i + 1}.jpg`, url: imgUrls[i] });
+    }
+  }
+  try {
+    if (files.length && navigator.share && navigator.canShare && navigator.canShare({ files })) {
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = `✅ تم نسخ الوصف ومشاركة ${files.length} صور ✓`; }
+      toast(`✅ تم نسخ الوصف! اختر إنستغرام أو تيك توك (${files.length} صور)`);
+      await navigator.share({ files, title: `لقطة اليوم (${l.title || 'لُقطة'})`, text: cap });
+      setTimeout(() => { if (btnEl) btnEl.textContent = origTxt; }, 3200);
+      return;
     }
   } catch (er) {
     if (er && er.name === 'AbortError') {
@@ -968,23 +976,27 @@ async function quickSocialShare(l, btnEl = null) {
       return;
     }
   }
-  if (imgUrl) {
+  for (let i = 0; i < blobs.length; i++) {
+    const item = blobs[i];
     try {
       const a = document.createElement('a');
-      a.href = imgUrl;
-      a.download = 'luqta_' + (l.id || 'item') + '.jpg';
-      a.target = '_blank';
+      const objUrl = item.blob ? URL.createObjectURL(item.blob) : item.url;
+      a.href = objUrl;
+      a.download = item.fname;
+      if (!item.blob) a.target = '_blank';
       document.body.appendChild(a);
       a.click();
       a.remove();
+      if (item.blob) setTimeout(() => URL.revokeObjectURL(objUrl), 4000);
+      if (i < blobs.length - 1) await new Promise(r => setTimeout(r, 280));
     } catch (e) {}
   }
   if (btnEl) {
     btnEl.disabled = false;
-    btnEl.textContent = '✅ تم نسخ الوصف وتنزيل الصورة ✓';
+    btnEl.textContent = `✅ تم نسخ الوصف وتنزيل ${imgUrls.length || 0} صور ✓`;
     setTimeout(() => { btnEl.textContent = origTxt; }, 3200);
   }
-  toast('✅ تم نسخ الوصف! الصقه عند النشر بإنستغرام أو تيك توك');
+  toast(`✅ تم نسخ الوصف وتنزيل ${imgUrls.length} صور! افتح إنستا أو تيك توك وانشرها`);
 }
 
 function toast(m) {
