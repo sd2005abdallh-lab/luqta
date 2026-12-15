@@ -894,7 +894,7 @@ async function triggerIgWebhook(l, manual = false, btnEl = null) {
       } else if (imgItem && typeof imgItem === 'object') {
         imgItem.u = uploaded;
       }
-      try { await st.set('listings', l.id, { media: l.media }); } catch (e) {}
+      try { const { id: _lid, ..._rest } = l; await st.set('listings', l.id, { ..._rest, media: l.media }); } catch (e) {}
     }
   }
   if (!/^https?:\/\//i.test(imgUrl)) {
@@ -1518,7 +1518,7 @@ const isMod = (id = me) => {
   const a = D.accounts.find(x => x.id === id);
   return !!(a && a.isModerator);
 };
-const alive = l => !l.pendingApproval && isListingSafe(l) && !(D.accounts.find(a => a.id === l.owner)?.banApp) && (l.type === 'merchant' || !l.exp || l.exp > now());
+const alive = l => !!(l && l.title && String(l.title).trim()) && !l.pendingApproval && isListingSafe(l) && !(D.accounts.find(a => a.id === l.owner)?.banApp) && (l.type === 'merchant' || !l.exp || l.exp > now());
 const mine = (id = me) => D.listings.filter(l => l.owner === id && (alive(l) || l.pendingApproval));
 const subPrice = id => D.merchants.some(x => x.id === id && x.until) ? SUB_PRICE : SUB_PRICE / 2;
 const lstat = l => {
@@ -3578,7 +3578,7 @@ function adminV() {
                     click: async () => {
                       l.cat = item.cat;
                       l.sub = item.sub;
-                      await st.set('listings', l.id, { cat: item.cat, sub: item.sub });
+                      const { id: _lid, ..._rest } = l; await st.set('listings', l.id, { ..._rest, cat: item.cat, sub: item.sub });
                       if (l.owner && l.owner !== me) {
                         const mid = uid();
                         await st.set('messages', mid, {
@@ -4309,7 +4309,7 @@ function adminV() {
       D.listings.slice().sort((a, b) => (b.created || 0) - (a.created || 0)).map(l => {
         const isVis = alive(l);
         const whyHidden = !isVis ? (
-          l.pendingApproval ? '⏳ بانتظار الموافقة' :
+          (!l.title || !String(l.title).trim()) ? '⚠️ إعلان تالف (احذفه)' : l.pendingApproval ? '⏳ بانتظار الموافقة' :
           !isListingSafe(l) ? '🛡️ معلّق بالمراجعة' :
           (l.type !== 'merchant' && l.exp && l.exp <= now()) ? '⏰ منتهي الصلاحية' : '🚫 مخفي'
         ) : '';
@@ -4326,7 +4326,7 @@ function adminV() {
               cls: 'btn',
               on: {
                 click: async () => {
-                  await st.set('listings', l.id, { pendingApproval: false, flaggedModeration: false, modApproved: true, exp: l.type === 'merchant' ? null : (now() + 90 * DAY) });
+                  const { id: _lid, ..._rest } = l; await st.set('listings', l.id, { ..._rest, pendingApproval: false, flaggedModeration: false, modApproved: true, exp: l.type === 'merchant' ? null : (now() + 90 * DAY) });
                   toast('✅ تم إظهار الإعلان في السوق للجميع!');
                 }
               }
@@ -5112,7 +5112,7 @@ function render(keepFocus = 0) {
   if (ch) ch.scrollTop = ch.scrollHeight;
 }
 
-const APP_VER = '21';
+const APP_VER = '22';
 (function checkPwaUpdate() {
   try {
     const prevV = localStorage.getItem('lq_app_ver');
