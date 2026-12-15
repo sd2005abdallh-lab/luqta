@@ -807,7 +807,7 @@ const $ = s => document.querySelector(s);
 const h = (t, a = {}, ...k) => {
   const e = document.createElement(t);
   for (const x in a) {
-    if (x === 'on') for (const v in a.on) e.addEventListener(v, a.on[v]);
+    if (x === 'on') { if (typeof a.on === 'function') e.addEventListener('click', a.on); else for (const v in a.on) e.addEventListener(v, a.on[v]); }
     else if (x === 'cls') e.className = a[x];
     else e[x] = a[x];
   }
