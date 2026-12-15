@@ -145,7 +145,7 @@ label{font-size:12px;color:var(--mu);display:block;margin:8px 0 4px;font-weight:
 .bub{max-width:82%;padding:9px 13px;border-radius:14px;background:var(--bg);align-self:flex-start;font-size:13px;word-break:break-word;line-height:1.5}
 .bub.me{background:var(--pr);color:#fff;align-self:flex-end}
 .bub.sys{background:var(--am2);color:var(--am);align-self:center;max-width:95%;font-size:12px;font-weight:700;text-align:center}
-#t{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 18px;border-radius:99px;font-size:13px;font-weight:600;z-index:99;display:none;max-width:92%;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#t{position:fixed;top:max(20px,env(safe-area-inset-top,20px));left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:11px 18px;border-radius:99px;font-size:13px;font-weight:700;z-index:9999;display:none;max-width:92%;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 .empty{text-align:center;color:var(--mu);padding:34px 12px;font-size:13px}
 h3{margin:8px 0;font-size:17px}
 .tabs2{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--bg);padding:4px;border-radius:12px;margin-bottom:12px}
@@ -866,19 +866,29 @@ function buildIgCaption(l) {
   const dlv = (l.delivScope === 'all' || l.isDropship) ? 'لكل محافظات العراق' : (l.city || 'العراق');
   return `${l.title}\n💰 السعر: ${fmt(effPrice(l), l.cur)}${sz}\n🚚 التوصيل: ${dlv}\n🔗 اطلبه الآن من لُقطة:\n${BASE_PUBLIC_URL}?ad=${encodeURIComponent(l.id)}\n\n#لقطة #سوق_العراق #تسوق_اونلاين #العراق`;
 }
-async function triggerIgWebhook(l, manual = false) {
+async function triggerIgWebhook(l, manual = false, btnEl = null) {
+  const setBtn = (msg, col) => {
+    if (!btnEl) return;
+    btnEl.textContent = msg;
+    if (col) { btnEl.style.borderColor = col; btnEl.style.color = col; }
+  };
   if (!IG_WEBHOOK) {
-    if (manual) toast('⚠️ أضف رابط Webhook في إعدادات المنشئ أولاً');
+    if (manual) { toast('⚠️ أضف رابط Webhook في إعدادات المنشئ أولاً'); setBtn('⚠️ أضف رابط Webhook أولاً', '#b45309'); }
     return;
   }
   const imgItem = (l.media || []).find(m => !m.v && mu(m));
   const imgUrl = imgItem ? mu(imgItem) : '';
   if (!/^https?:\/\//i.test(imgUrl)) {
-    if (manual) toast('⚠️ إنستغرام يتطلب رابط صورة مباشر (فعّل Cloudinary ثم أعد رفع الصورة)');
+    const msg = '⚠️ صورة هذا المنتج قديمة (بدون رابط ImgBB) — أعد نشره أو ارفع صورة جديدة';
+    if (manual) { toast(msg); setBtn(msg, '#b45309'); }
     return;
   }
   try {
-    if (manual) toast('⏳ جاري إرسال المنتج للنشر على إنستغرام...');
+    if (manual) {
+      toast('⏳ جاري إرسال المنتج للنشر على إنستغرام...');
+      if (btnEl) btnEl.disabled = true;
+      setBtn('⏳ جاري الإرسال إلى إنستغرام...', '#6b7280');
+    }
     const res = await fetch(IG_WEBHOOK, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -892,9 +902,23 @@ async function triggerIgWebhook(l, manual = false) {
         owner: l.owner
       })
     });
-    if (manual) toast(res.ok ? '✅ تم إرسال المنتج إلى إنستغرام بنجاح' : '⚠️ فشل الإرسال، تأكد من رابط Make.com');
+    if (manual) {
+      if (btnEl) btnEl.disabled = false;
+      if (res.ok) {
+        toast('✅ تم إرسال المنتج إلى إنستغرام بنجاح!');
+        setBtn('✅ تم الإرسال إلى إنستغرام بنجاح!', '#0b8a5f');
+      } else {
+        const errMsg = '⚠️ فشل الإرسال (' + res.status + ')، تأكد من تفعيل Flow في Activepieces';
+        toast(errMsg);
+        setBtn(errMsg, '#dc2626');
+      }
+    }
   } catch (er) {
-    if (manual) toast('⚠️ تعذر الاتصال بـ Webhook');
+    if (manual) {
+      if (btnEl) btnEl.disabled = false;
+      toast('⚠️ تعذر الاتصال بـ Webhook');
+      setBtn('⚠️ تعذر الاتصال بـ Webhook', '#dc2626');
+    }
   }
 }
 
@@ -4647,7 +4671,7 @@ function detailModal(l) {
       socialButtons(sp, 'حسابات التاجر على التواصل الاجتماعي:'),
       admin && h('button', {
         cls: 'btn s', style: 'margin-top:8px;width:100%;border-color:#e1306c;color:#e1306c',
-        on: () => triggerIgWebhook(l, true)
+        on: (e) => triggerIgWebhook(l, true, e.currentTarget)
       }, '📸 نشر على إنستغرام الآن (للمنشئ فقط)'),
       h('button', {
         cls: 'btn d', style: 'margin-top:8px;width:100%',
