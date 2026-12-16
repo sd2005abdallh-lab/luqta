@@ -1049,7 +1049,7 @@ let atab = 'drop';
 let authTab = 'login';
 let modal = null;
 let chat = null;
-let q = '', cat = '', sub = '', city = '', condF = '', sortK = 'new', intlOnly = false, pageLimit = 20;
+let q = '', cat = '', sub = '', city = '', condF = '', sortK = 'new', intlOnly = false, pageLimit = 12;
 let pend = [];
 let favs = [];
 let soundOn = true;
@@ -1151,6 +1151,9 @@ function ensureFounderMeta() {
 const _notifiedMsgs = new Set();
 const _notifiedFounderAds = new Set();
 const _initCols = {};
+const _subbedCols = new Set();
+const PUBLIC_COLS = ['listings', 'profiles', 'merchants', 'stats', 'wanted'];
+const AUTH_COLS = ['accounts', 'requests', 'orders', 'messages', 'reports'];
 async function notifyUser(title, body) {
   try { ding(); } catch (e) {}
   toast(title + (body ? ': ' + body.slice(0, 60) : ''));
@@ -1170,6 +1173,8 @@ async function notifyUser(title, body) {
 
 const st = {
   sub(c) {
+    if (_subbedCols.has(c)) return;
+    _subbedCols.add(c);
     D[c] = LS.g(c);
     IDB.get(c).then(cached => {
       if (!_initCols[c] && Array.isArray(cached) && cached.length >= (D[c] || []).length) {
@@ -1181,7 +1186,7 @@ const st = {
     if (fbDb) {
       if (c === 'listings' && !D[c].length) {
         try {
-          fbDb.collection('lq_listings').orderBy('created', 'desc').limit(50).get().then(snap => {
+          fbDb.collection('lq_listings').orderBy('created', 'desc').limit(16).get().then(snap => {
             if (!_initCols.listings && !D.listings.length && snap && !snap.empty) {
               const fastArr = [];
               snap.forEach(doc => { const d = doc.data(); if (d) fastArr.push({ ...d, id: doc.id }); });
@@ -1326,9 +1331,12 @@ if (fbDb) {
   } catch (e) {}
 }
 
-Object.keys(D).forEach(c => st.sub(c));
+function ensureAccountSub() { st.sub('accounts'); }
+function ensureAuthedSubs() { AUTH_COLS.forEach(c => st.sub(c)); }
+PUBLIC_COLS.forEach(c => st.sub(c));
+if (me || admin) ensureAuthedSubs();
 ensureFounderMeta();
-LS.p('accounts', D.accounts);
+if (me || admin) LS.p('accounts', D.accounts);
 LS.p('profiles', D.profiles);
 LS.p('listings', D.listings);
 
@@ -1997,6 +2005,7 @@ async function sha(s) {
 function setSession(id, isAdm = false) {
   me = id;
   admin = isAdm;
+  if (id || isAdm) ensureAuthedSubs();
   try {
     if (id) localStorage.setItem('lq_session', id); else localStorage.removeItem('lq_session');
     localStorage.setItem('lq_admin', isAdm ? '1' : '0');
@@ -2005,6 +2014,7 @@ function setSession(id, isAdm = false) {
 }
 
 function openAuth(defaultTab = 'login') {
+  ensureAccountSub();
   authTab = defaultTab;
   modal = { k: 'auth' };
   render();
@@ -2824,7 +2834,7 @@ function cardNew(l) {
 
   return h('div', { cls: 'pc' },
     h('div', { cls: 'pim', on: { click: () => { modal = { k: 'det', l }; trackView(l); render(); } } },
-      m0 ? (m0.v ? (m0.external && !isDirectVideoUrl(mu(m0)) ? '🎥' : h('video', { src: mu(m0), preload: 'metadata', muted: true, playsInline: true })) : h('img', { src: mu(m0), on: { error: e => { e.target.replaceWith(document.createTextNode(catIcon(l.cat))); } } })) : catIcon(l.cat),
+      m0 ? (m0.v ? (m0.external && !isDirectVideoUrl(mu(m0)) ? '🎥' : h('video', { src: mu(m0), preload: 'none', muted: true, playsInline: true })) : h('img', { src: mu(m0), loading: 'lazy', decoding: 'async', on: { error: e => { e.target.replaceWith(document.createTextNode(catIcon(l.cat))); } } })) : catIcon(l.cat),
       isM ? h('span', { cls: 'pb tr' }, tr('trusted')) : h('span', { cls: 'pb am' }, `ينتهي خلال ${days} يوم`),
       l.discount > 0 && l.price > 0 ? h('span', { cls: 'pb', style: 'top:34px;right:8px;background:#dc2626' }, `🔥 خصم ${l.discount}%`) : null,
       l.country && l.country !== 'العراق' ? h('span', { cls: 'pb', style: 'bottom:8px;left:8px;background:#0284c7' }, `🌍 ${l.country}`) : null,
@@ -2850,7 +2860,7 @@ function cardNew(l) {
         ),
         l.sizes && l.sizes.length && h('div', { cls: 'mu', style: 'font-size:11px;color:var(--pr);font-weight:700;margin:2px 0 4px' }, '📏 ' + (l.sizes.length > 5 ? l.sizes.slice(0, 5).join('، ') + ' +' + (l.sizes.length - 5) : l.sizes.join('، '))),
         h('div', { cls: 'row sp mu', style: 'margin-bottom:8px' },
-          h('span', { style: 'display:inline-flex;align-items:center;gap:4px' }, sp.avatar && h('img', { src: sp.avatar, style: 'width:16px;height:16px;border-radius:50%;object-fit:cover' }), ((l.country && l.country !== 'العراق') ? ('🌍 ' + countryLabel(l.country)) : ('📍 ' + cityLabel(l.city))) + (l.shipFee === 0 ? ' • 🚚 ' + tr('freeDeliv') : (l.shipFee > 0 ? ' • 🚚 ' + fmt(l.shipFee, l.cur) : '')) + (sp.name ? ' • ' + sp.name.split(' ')[0] : '') + ' • ' + condLabel(l.cond || 'جديد') + ((l.delivScope === 'all' || l.isDropship) ? ' • 🚚 لكل المحافظات' : l.delivScope === 'specific' && l.delivCities && l.delivCities.length ? ` • 🚚 ${l.delivCities.length} محافظات` : '') + (l.isDropship && admin ? ' • 📦 ' + l.sourcePlatform : '')),
+          h('span', { style: 'display:inline-flex;align-items:center;gap:4px' }, sp.avatar && h('img', { src: sp.avatar, loading: 'lazy', decoding: 'async', style: 'width:16px;height:16px;border-radius:50%;object-fit:cover' }), ((l.country && l.country !== 'العراق') ? ('🌍 ' + countryLabel(l.country)) : ('📍 ' + cityLabel(l.city))) + (l.shipFee === 0 ? ' • 🚚 ' + tr('freeDeliv') : (l.shipFee > 0 ? ' • 🚚 ' + fmt(l.shipFee, l.cur) : '')) + (sp.name ? ' • ' + sp.name.split(' ')[0] : '') + ' • ' + condLabel(l.cond || 'جديد') + ((l.delivScope === 'all' || l.isDropship) ? ' • 🚚 لكل المحافظات' : l.delivScope === 'specific' && l.delivCities && l.delivCities.length ? ` • 🚚 ${l.delivCities.length} محافظات` : '') + (l.isDropship && admin ? ' • 📦 ' + l.sourcePlatform : '')),
           h('span', {}, (sellerRating(l.owner).count ? `⭐ ${sellerRating(l.owner).avg} • ` : '') + lstat(l).views + ' 👁')
         )
       ),
@@ -2930,7 +2940,7 @@ function homeV() {
           },
             h('div', { cls: 'string' },
               h('div', { cls: 'stin' },
-                m0 && !m0.v ? h('img', { src: mu(m0), on: { error: e => { e.target.replaceWith(document.createTextNode(catIcon(newest.cat))); } } }) : catIcon(newest.cat)
+                m0 && !m0.v ? h('img', { src: mu(m0), loading: 'lazy', decoding: 'async', on: { error: e => { e.target.replaceWith(document.createTextNode(catIcon(newest.cat))); } } }) : catIcon(newest.cat)
               )
             ),
             h('div', { cls: 'stname' }, st.sellerName),
@@ -2992,7 +3002,7 @@ function homeV() {
       }, tr('intlChip')),
       (minP || maxP || merchOnly || discOnly || intlOnly) && h('button', {
         cls: 'chip', type: 'button',
-        on: { click: () => { minP = ''; maxP = ''; merchOnly = false; discOnly = false; intlOnly = false; pageLimit = 20; render(); } }
+        on: { click: () => { minP = ''; maxP = ''; merchOnly = false; discOnly = false; intlOnly = false; pageLimit = 12; render(); } }
       }, tr('clearF'))
     ),
     (() => {
@@ -3006,8 +3016,8 @@ function homeV() {
         rem > 0 && h('button', {
           cls: 'btn s',
           style: 'width:100%;margin-top:14px;padding:12px;font-size:14px;font-weight:700',
-          on: { click: () => { pageLimit += 20; render(); } }
-        }, `${tr('loadMore')} (${Math.min(20, rem)} / ${rem})`)
+          on: { click: () => { pageLimit += 16; render(); } }
+        }, `${tr('loadMore')} (${Math.min(16, rem)} / ${rem})` )
       );
     })()
   );
@@ -5212,7 +5222,7 @@ function render(keepFocus = 0) {
   if (ch) ch.scrollTop = ch.scrollHeight;
 }
 
-const APP_VER = '25';
+const APP_VER = '26';
 (function checkPwaUpdate() {
   try {
     const prevV = localStorage.getItem('lq_app_ver');
