@@ -1537,10 +1537,10 @@ const lstat = l => {
   return { views: a.length, people: a.filter(s => s.c > 0).length };
 };
 const sellerRating = ownerId => {
-  const rs = D.stats.filter(s => s.type === 'rating' && s.seller === ownerId && s.stars > 0);
+  const rs = D.stats.filter(s => ((s.type === 'rating' && s.seller === ownerId) || (s.kind === 'rating' && s.sellerId === ownerId)) && s.stars > 0);
   const count = rs.length;
   const avg = count ? (rs.reduce((sum, x) => sum + Number(x.stars || 0), 0) / count).toFixed(1) : '0.0';
-  const myRow = me ? rs.find(s => s.rater === me) : null;
+  const myRow = me ? rs.find(s => s.rater === me || s.buyerId === me) : null;
   return { avg, count, myStars: myRow ? Number(myRow.stars) : 0 };
 };
 let minP = '', maxP = '', merchOnly = false, discOnly = false;
@@ -2308,7 +2308,7 @@ async function pickMedia(arr, files, cb) {
   const list = Array.from(files || []);
   let added = 0;
   for (const f of list) {
-    const isVid = f.type.startsWith('video/');
+    const isVid = f.type.startsWith('video/') || /\.(mp4|mov|webm|m4v|3gp|mkv)$/i.test(f.name || '');
     const isImg = f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name || '');
     if (!isVid && !isImg) continue;
 
@@ -2316,17 +2316,26 @@ async function pickMedia(arr, files, cb) {
       if (arr.filter(m => m.v).length >= 1) { toast('الحد الأقصى فيديو واحد لكل إعلان'); continue; }
       if (f.size > 60e6) { toast('حجم الفيديو كبير جداً (الحد 60MB قبل الضغط)'); continue; }
       let vUrl = null;
-      if (f.size <= 550 * 1024) {
-        try { vUrl = await readFileAsDataURL(f); } catch (e) { vUrl = null; }
-      } else {
-        toast('⏳ جاري ضغط الفيديو ليناسب النشر...');
-        vUrl = await compressVideo(f);
+      if (CLOUDINARY_CLOUD && CLOUDINARY_PRESET) {
+        toast('☁️ جاري رفع الفيديو للسيرفر...');
+        vUrl = await uploadVideoCloud(f);
       }
-      if (vUrl && vUrl.length <= 780000) {
+      if (vUrl) {
         arr.push({ u: vUrl, v: true });
         added++;
       } else {
-        toast('حجم الفيديو كبير للنشر المباشر؛ اختر فيديو أقصر (أقل من 15 ثانية) أو أضف رابط فيديو');
+        if (f.size <= 550 * 1024) {
+          try { vUrl = await readFileAsDataURL(f); } catch (e) { vUrl = null; }
+        } else {
+          toast('⏳ جاري ضغط الفيديو ليناسب النشر...');
+          vUrl = await compressVideo(f);
+        }
+        if (vUrl && vUrl.length <= 780000) {
+          arr.push({ u: vUrl, v: true });
+          added++;
+        } else {
+          toast('حجم الفيديو كبير للنشر المباشر؛ اختر فيديو أقصر (أقل من 15 ثانية) أو أضف رابط فيديو');
+        }
       }
     } else {
       if (arr.filter(m => !m.v).length >= 9) { toast('الحد الأقصى 9 صور لكل إعلان'); break; }
@@ -2447,9 +2456,7 @@ async function publish(f) {
     exp: qt.type === 'user' ? t + MONTH : 0
   };
   await st.set('listings', newLid, newDocData);
-  if (!needsApproval && !needsModReview && IG_AUTO && IG_WEBHOOK && (IG_SCOPE === 'all' || (IG_SCOPE === 'mine' && admin))) {
-    triggerIgWebhook({ id: newLid, ...newDocData }, false);
-  }
+
   coin();
   pend = [];
   modal = null;
@@ -2647,6 +2654,24 @@ async function uploadImageCloud(dataUrl) {
     }
   } catch (e) {}
   return dataUrl;
+}
+
+async function uploadVideoCloud(file) {
+  if (!CLOUDINARY_CLOUD || !CLOUDINARY_PRESET || !file) return null;
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('upload_preset', CLOUDINARY_PRESET);
+    const res = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(CLOUDINARY_CLOUD)}/video/upload`, {
+      method: 'POST',
+      body: fd
+    });
+    if (res.ok) {
+      const j = await res.json();
+      if (j && j.secure_url) return j.secure_url;
+    }
+  } catch (e) {}
+  return null;
 }
 
 async function handleDeepLink() {
@@ -3386,7 +3411,7 @@ function ordersV() {
                   style: `padding:2px 6px;font-size:12px;${cur >= sv ? 'background:var(--am);color:#111;border-color:var(--am)' : ''}`,
                   on: {
                     click: async () => {
-                      await st.set('stats', 'rate_' + o.seller + '_' + me, { kind: 'rating', sellerId: o.seller, buyerId: me, stars: sv, t: now() });
+                      await st.set('stats', 'rate_' + o.seller + '_' + me, { type: 'rating', seller: o.seller, rater: me, stars: sv, t: now() });
                       toast(`شكراً لتقييمك البائع بـ ${sv} نجوم ⭐`);
                     }
                   }
@@ -3966,7 +3991,7 @@ function adminV() {
               let acc = D.accounts.find(a => digits(a.phone) === digits(phV));
               const id = acc ? acc.id : 'u_' + uid();
               if (!acc) {
-                await st.set('accounts', id, { name: nmV, phone: phV, city: 'بغداد', pass: '123456', created: now() });
+                await st.set('accounts', id, { name: nmV, phone: phV, city: 'بغداد', pass: 'sha256:' + await sha('123456'), created: now() });
                 await st.set('profiles', id, { name: nmV, phone: phV, city: 'بغداد' });
               }
               await activateMerchant(id, true, fdays, true, fUnlim);
@@ -4119,7 +4144,7 @@ function adminV() {
         }, 'حفظ الإعدادات'),
         h('div', { cls: 'mu', style: 'margin-top:10px;font-weight:700;color:var(--pr)' }, '🖼️ مفتاح ImgBB لروابط الصور المباشرة (مجاني ويعمل بالعراق):'),
         imgbbInp = h('input', { placeholder: 'ImgBB API Key', value: IMGBB_KEY, style: 'margin-top:4px;font-size:12px' }),
-        h('div', { cls: 'mu', style: 'margin-top:10px;font-weight:700' }, '☁️ تخزين الصور السحابي (Cloudinary - اختياري):'),
+        h('div', { cls: 'mu', style: 'margin-top:10px;font-weight:700' }, '☁️ تخزين الصور والفيديو السحابي (Cloudinary - اختياري):'),
         h('div', { cls: 'row wrap', style: 'gap:6px;margin-top:4px' },
           cldNameInp = h('input', { placeholder: 'Cloud Name (مثلاً: dxyz123)', value: CLOUDINARY_CLOUD, style: 'flex:1;min-width:130px;font-size:12px' }),
           cldPreInp = h('input', { placeholder: 'Upload Preset (Unsigned)', value: CLOUDINARY_PRESET, style: 'flex:1;min-width:130px;font-size:12px' })
@@ -5187,7 +5212,7 @@ function render(keepFocus = 0) {
   if (ch) ch.scrollTop = ch.scrollHeight;
 }
 
-const APP_VER = '24';
+const APP_VER = '25';
 (function checkPwaUpdate() {
   try {
     const prevV = localStorage.getItem('lq_app_ver');
