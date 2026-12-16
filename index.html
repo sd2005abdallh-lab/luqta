@@ -946,26 +946,37 @@ async function quickSocialShare(l, btnEl = null) {
   const cap = buildIgCaption(l);
   try { await navigator.clipboard.writeText(cap); } catch (e) {}
   const origTxt = btnEl ? btnEl.textContent : '';
-  const imgUrls = (l.media || []).filter(m => !m.v && mu(m)).map(m => mu(m));
-  if (btnEl) { btnEl.disabled = true; btnEl.textContent = `⏳ جاري تجهيز ${imgUrls.length || 1} صورة والوصف...`; }
+  const mediaList = (l.media || []).filter(m => {
+    const u = mu(m);
+    if (!u) return false;
+    if (!m.v) return true;
+    return u.startsWith('data:video/') || /\.(mp4|webm|mov|m4v)(\?|$)/i.test(u);
+  }).map(m => ({ u: mu(m), isVid: !!m.v }));
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = `⏳ جاري تجهيز ${mediaList.length || 1} ملف والوصف...`; }
   const files = [];
   const blobs = [];
-  for (let i = 0; i < imgUrls.length; i++) {
+  for (let i = 0; i < mediaList.length; i++) {
+    const item = mediaList[i];
+    const defExt = item.isVid ? 'mp4' : 'jpg';
+    const defMime = item.isVid ? 'video/mp4' : 'image/jpeg';
     try {
-      const res = await fetch(imgUrls[i]);
+      const res = await fetch(item.u);
       const blob = await res.blob();
-      const ext = (blob.type && blob.type.includes('png')) ? 'png' : 'jpg';
+      const bt = blob.type || defMime;
+      const ext = item.isVid
+        ? (bt.includes('webm') ? 'webm' : bt.includes('quicktime') ? 'mov' : 'mp4')
+        : (bt.includes('png') ? 'png' : bt.includes('webp') ? 'webp' : 'jpg');
       const fname = `luqta_${l.id || 'item'}_${i + 1}.${ext}`;
-      blobs.push({ blob, fname, url: imgUrls[i] });
-      files.push(new File([blob], fname, { type: blob.type || 'image/jpeg' }));
+      blobs.push({ blob, fname, url: item.u });
+      files.push(new File([blob], fname, { type: bt }));
     } catch (e) {
-      blobs.push({ blob: null, fname: `luqta_${l.id || 'item'}_${i + 1}.jpg`, url: imgUrls[i] });
+      blobs.push({ blob: null, fname: `luqta_${l.id || 'item'}_${i + 1}.${defExt}`, url: item.u });
     }
   }
   try {
     if (files.length && navigator.share && navigator.canShare && navigator.canShare({ files })) {
-      if (btnEl) { btnEl.disabled = false; btnEl.textContent = `✅ تم نسخ الوصف ومشاركة ${files.length} صور ✓`; }
-      toast(`✅ تم نسخ الوصف! اختر إنستغرام أو تيك توك (${files.length} صور)`);
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = `✅ تم نسخ الوصف ومشاركة ${files.length} ملف ✓`; }
+      toast(`✅ تم نسخ الوصف! اختر إنستغرام أو تيك توك (${files.length} ملف)`);
       await navigator.share({ files, title: `لقطة اليوم (${l.title || 'لُقطة'})`, text: cap });
       setTimeout(() => { if (btnEl) btnEl.textContent = origTxt; }, 3200);
       return;
@@ -993,10 +1004,10 @@ async function quickSocialShare(l, btnEl = null) {
   }
   if (btnEl) {
     btnEl.disabled = false;
-    btnEl.textContent = `✅ تم نسخ الوصف وتنزيل ${imgUrls.length || 0} صور ✓`;
+    btnEl.textContent = `✅ تم نسخ الوصف وتنزيل ${mediaList.length || 0} ملف ✓`;
     setTimeout(() => { btnEl.textContent = origTxt; }, 3200);
   }
-  toast(`✅ تم نسخ الوصف وتنزيل ${imgUrls.length} صور! افتح إنستا أو تيك توك وانشرها`);
+  toast(`✅ تم نسخ الوصف وتنزيل ${mediaList.length} ملف! افتح إنستا أو تيك توك وانشرها`);
 }
 
 function toast(m) {
@@ -5176,7 +5187,7 @@ function render(keepFocus = 0) {
   if (ch) ch.scrollTop = ch.scrollHeight;
 }
 
-const APP_VER = '23';
+const APP_VER = '24';
 (function checkPwaUpdate() {
   try {
     const prevV = localStorage.getItem('lq_app_ver');
