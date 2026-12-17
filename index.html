@@ -197,6 +197,9 @@ let CARD_NO = '';
 let IMGBB_KEY = '0d4c4cd47d8b5f3a7cfaa20c42967c34';
 let CLOUDINARY_CLOUD = '';
 let CLOUDINARY_PRESET = '';
+let SUPABASE_URL = 'https://korqwdqnnplomlpoyyzt.supabase.co';
+let SUPABASE_KEY = 'sb_publishable_V5yfuLU1akTsw6tWTNIu0w_RMTF9_Sr';
+let SUPABASE_BUCKET = 'luqta-videos';
 let IG_WEBHOOK = 'https://cloud.activepieces.com/api/v1/webhooks/1vpK4aq0tTvAUpxkzt9KW';
 let IG_AUTO = true;
 let IG_SCOPE = 'mine';
@@ -2324,10 +2327,10 @@ async function pickMedia(arr, files, cb) {
 
     if (isVid) {
       if (arr.filter(m => m.v).length >= 1) { toast('الحد الأقصى فيديو واحد لكل إعلان'); continue; }
-      if (f.size > 60e6) { toast('حجم الفيديو كبير جداً (الحد 60MB قبل الضغط)'); continue; }
+      if (f.size > 50e6) { toast('حجم الفيديو كبير جداً (الحد الأقصى 50MB)'); continue; }
       let vUrl = null;
-      if (CLOUDINARY_CLOUD && CLOUDINARY_PRESET) {
-        toast('☁️ جاري رفع الفيديو للسيرفر...');
+      if ((SUPABASE_URL && SUPABASE_KEY && SUPABASE_BUCKET) || (CLOUDINARY_CLOUD && CLOUDINARY_PRESET)) {
+        toast('☁️ جاري رفع الفيديو بجودته الأصلية...');
         vUrl = await uploadVideoCloud(f);
       }
       if (vUrl) {
@@ -2667,7 +2670,33 @@ async function uploadImageCloud(dataUrl) {
 }
 
 async function uploadVideoCloud(file) {
-  if (!CLOUDINARY_CLOUD || !CLOUDINARY_PRESET || !file) return null;
+  if (!file) return null;
+  if (SUPABASE_URL && SUPABASE_KEY && SUPABASE_BUCKET) {
+    try {
+      const extMatch = (file.name || '').match(/\.(mp4|mov|webm|m4v|3gp|mkv)$/i);
+      const ext = extMatch ? extMatch[1].toLowerCase() : ((file.type || '').includes('webm') ? 'webm' : (file.type || '').includes('quicktime') ? 'mov' : 'mp4');
+      const fname = `vid_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const base = SUPABASE_URL.replace(/\/+$/, '');
+      const headers = {
+        apikey: SUPABASE_KEY,
+        'Content-Type': file.type || 'video/mp4',
+        'x-upsert': 'true'
+      };
+      if (SUPABASE_KEY.startsWith('eyJ')) headers.Authorization = 'Bearer ' + SUPABASE_KEY;
+      const res = await fetch(`${base}/storage/v1/object/${encodeURIComponent(SUPABASE_BUCKET)}/${encodeURIComponent(fname)}`, {
+        method: 'POST',
+        headers,
+        body: file
+      });
+      if (res.ok) {
+        return `${base}/storage/v1/object/public/${encodeURIComponent(SUPABASE_BUCKET)}/${encodeURIComponent(fname)}`;
+      }
+      console.warn('Supabase video upload failed:', res.status, await res.text().catch(() => ''));
+    } catch (e) {
+      console.warn('Supabase video upload error:', e);
+    }
+  }
+  if (!CLOUDINARY_CLOUD || !CLOUDINARY_PRESET) return null;
   try {
     const fd = new FormData();
     fd.append('file', file);
@@ -5222,7 +5251,7 @@ function render(keepFocus = 0) {
   if (ch) ch.scrollTop = ch.scrollHeight;
 }
 
-const APP_VER = '26';
+const APP_VER = '27';
 (function checkPwaUpdate() {
   try {
     const prevV = localStorage.getItem('lq_app_ver');
