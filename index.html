@@ -5020,42 +5020,37 @@ function privacyModal() {
 function pwaModal() {
   return h('div', { cls: 'm ctr', on: { click: e => { if (e.target.classList.contains('m')) { modal = null; render(); } } } },
     h('div', {},
-      h('div', { cls: 'row sp' }, h('h3', {}, '📲 تنزيل وتثبيت تطبيق لُقطة'), h('button', { cls: 'btn s', on: { click: () => { modal = null; render(); } } }, '✕')),
-      h('p', { cls: 'mu', style: 'font-size:13px' }, 'يمكنك تثبيت تطبيق لُقطة مباشرة على هاتفك (أندرويد أو آيفون) ليعمل كتطبيق مستقل، أو تحميل ملف التطبيق ومشاركة رابطه:'),
-      deferredPrompt && h('button', {
-        cls: 'btn', style: 'width:100%;margin-bottom:8px',
+      h('div', { cls: 'row sp' }, h('h3', {}, '📲 تثبيت تطبيق لُقطة'), h('button', { cls: 'btn s', on: { click: () => { modal = null; render(); } } }, '✕')),
+      h('p', { cls: 'mu', style: 'font-size:13px' }, 'ثبّت تطبيق «لُقطة» مباشرة على شاشة موبايلك (أندرويد أو آيفون) ليفتح مثل أي تطبيق رسمي وبسرعة:'),
+      deferredPrompt ? h('button', {
+        cls: 'btn', style: 'width:100%;margin-bottom:10px;padding:12px;font-size:14px',
         on: {
           click: async () => {
             deferredPrompt.prompt();
             await deferredPrompt.userChoice;
             deferredPrompt = null;
+            modal = null;
+            render();
           }
         }
-      }, '⬇️ تثبيت التطبيق الآن على الجهاز'),
-      h('div', { cls: 'card', style: 'font-size:12.5px;line-height:1.8' },
-        h('b', {}, '📱 لأجهزة أندرويد (Chrome):'), h('br'),
-        'إذا كنت تفتح التطبيق من داخل معاينة Gemini، اضغط النقاط الثلاث (⋮) في الأعلى واختر «فتح في المتصفح (Chrome)»، ثم من Chrome اختر «تثبيت التطبيق» أو «الإضافة إلى الشاشة الرئيسية».',
-        h('br'), h('b', {}, '🍏 لأجهزة آيفون (Safari):'), h('br'),
-        'اضغط زر المشاركة ⬆️ بالأسفل ← اختر «إضافة إلى الصفحة الرئيسية».'
+      }, '⬇️ تثبيت التطبيق الآن') : null,
+      h('div', { cls: 'card', style: 'font-size:12.5px;line-height:1.9' },
+        h('b', {}, '📱 أندرويد (متصفح Chrome):'), h('br'),
+        '1. إذا فتحت الرابط من إنستغرام أو فيسبوك أو تيليغرام، اضغط (⋮) بالأعلى واختر «فتح في Chrome».', h('br'),
+        '2. داخل Chrome اضغط (⋮) بالأعلى واختر «تثبيت التطبيق» أو «الإضافة إلى الشاشة الرئيسية».',
+        h('br'), h('br'),
+        h('b', {}, '🍏 آيفون (متصفح Safari):'), h('br'),
+        'اضغط زر المشاركة ⬆️ بالأسفل ← اختر «إضافة إلى الصفحة الرئيسية» ← «إضافة».'
       ),
-      h('div', { cls: 'row wrap', style: 'margin-top:8px' },
+      h('div', { cls: 'row wrap', style: 'margin-top:8px;gap:8px' },
         h('button', {
           cls: 'btn s', style: 'flex:1',
-          on: { click: () => copyText(location.href, 'تم نسخ رابط التطبيق للمشاركة ✓') }
+          on: { click: () => copyText(BASE_PUBLIC_URL, 'تم نسخ رابط التطبيق للمشاركة ✓') }
         }, '🔗 نسخ رابط التطبيق'),
         h('button', {
-          cls: 'btn b', style: 'flex:1',
-          on: {
-            click: () => {
-              const blob = new Blob(['<!DOCTYPE html>\n' + document.documentElement.outerHTML], { type: 'text/html;charset=utf-8' });
-              const a = document.createElement('a');
-              a.href = URL.createObjectURL(blob);
-              a.download = 'luqta-app.html';
-              a.click();
-              toast('تم بدء تنزيل ملف التطبيق ✓');
-            }
-          }
-        }, '💾 تحميل نسخة التطبيق')
+          cls: 'btn', style: 'flex:1',
+          on: { click: () => shareApp() }
+        }, '📤 مشاركة التطبيق')
       )
     )
   );
@@ -5257,7 +5252,7 @@ function render(keepFocus = 0) {
   if (ch) ch.scrollTop = ch.scrollHeight;
 }
 
-const APP_VER = '28';
+const APP_VER = '29';
 (function checkPwaUpdate() {
   try {
     const prevV = localStorage.getItem('lq_app_ver');

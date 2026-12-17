@@ -1,4 +1,4 @@
-const CACHE_NAME = 'luqta-shell-v28';
+const CACHE_NAME = 'luqta-shell-v29';
 self.addEventListener('install', e => {
   self.skipWaiting();
 });
