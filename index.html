@@ -2887,10 +2887,13 @@ function cardNew(l) {
         h('div', { cls: 'pp' },
           l.price > 0 ? (l.discount > 0 ? h('span', {}, fmt(effPrice(l), l.cur), ' ', h('span', { style: 'text-decoration:line-through;color:var(--mu);font-size:11.5px;font-weight:400' }, fmt(l.price, l.cur))) : fmt(l.price, l.cur)) : tr('salaryNeg')
         ),
-        l.sizes && l.sizes.length && h('div', { cls: 'mu', style: 'font-size:11px;color:var(--pr);font-weight:700;margin:2px 0 4px' }, '📏 ' + (l.sizes.length > 5 ? l.sizes.slice(0, 5).join('، ') + ' +' + (l.sizes.length - 5) : l.sizes.join('، '))),
-        h('div', { cls: 'row sp mu', style: 'margin-bottom:8px' },
-          h('span', { style: 'display:inline-flex;align-items:center;gap:4px' }, sp.avatar && h('img', { src: sp.avatar, loading: 'lazy', decoding: 'async', style: 'width:16px;height:16px;border-radius:50%;object-fit:cover' }), ((l.country && l.country !== 'العراق') ? ('🌍 ' + countryLabel(l.country)) : ('📍 ' + cityLabel(l.city))) + (l.shipFee === 0 ? ' • 🚚 ' + tr('freeDeliv') : (l.shipFee > 0 ? ' • 🚚 ' + fmt(l.shipFee, l.cur) : '')) + (sp.name ? ' • ' + sp.name.split(' ')[0] : '') + ' • ' + condLabel(l.cond || 'جديد') + ((l.delivScope === 'all' || l.isDropship) ? ' • 🚚 لكل المحافظات' : l.delivScope === 'specific' && l.delivCities && l.delivCities.length ? ` • 🚚 ${l.delivCities.length} محافظات` : '') + (l.isDropship && admin ? ' • 📦 ' + l.sourcePlatform : '')),
-          h('span', {}, (sellerRating(l.owner).count ? `⭐ ${sellerRating(l.owner).avg} • ` : '') + lstat(l).views + ' 👁')
+        (Array.isArray(l.sizes) && l.sizes.length > 0) ? h('div', { cls: 'mu', style: 'font-size:11px;color:var(--pr);font-weight:700;margin:2px 0 4px' }, '📏 ' + (l.sizes.length > 5 ? l.sizes.slice(0, 5).join('، ') + ' +' + (l.sizes.length - 5) : l.sizes.join('، '))) : null,
+        h('div', { cls: 'mu', style: 'margin-bottom:8px;font-size:11px;line-height:1.5;display:flex;flex-direction:column;gap:3px' },
+          h('div', { style: 'display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, sp.avatar ? h('img', { src: sp.avatar, loading: 'lazy', decoding: 'async', style: 'width:16px;height:16px;border-radius:50%;object-fit:cover;flex-shrink:0' }) : null, h('span', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, ((l.country && l.country !== 'العراق') ? ('🌍 ' + countryLabel(l.country)) : ('📍 ' + cityLabel(l.city))) + (sp.name ? ' • ' + sp.name.split(' ')[0] : '') + ' • ' + condLabel(l.cond || 'جديد'))),
+          h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap' },
+            h('span', {}, (l.shipFee === 0 ? '🚚 ' + tr('freeDeliv') : (l.shipFee > 0 ? '🚚 ' + fmt(l.shipFee, l.cur) : ((l.delivScope === 'all' || l.isDropship) ? '🚚 لكل المحافظات' : l.delivScope === 'specific' && l.delivCities && l.delivCities.length ? `🚚 ${l.delivCities.length} محافظات` : ''))) + (l.isDropship && admin && l.sourcePlatform ? ' • 📦 ' + l.sourcePlatform : '')),
+            h('span', { style: 'white-space:nowrap;flex-shrink:0' }, (sellerRating(l.owner).count ? `⭐ ${sellerRating(l.owner).avg} • ` : '') + lstat(l).views + ' 👁')
+          )
         )
       ),
       h('div', { cls: 'row' },
@@ -4709,7 +4712,7 @@ function detailModal(l) {
           : (l.delivScope === 'specific' && l.delivCities && l.delivCities.length) ? '🚚 التوصيل متاح إلى: ' + l.delivCities.join('، ')
           : `📍 التوصيل داخل ${l.city} فقط`
       ),
-      l.sizes && l.sizes.length && h('div', { cls: 'card', style: 'background:var(--pr2);border-color:transparent;margin:8px 0;padding:10px' },
+      (Array.isArray(l.sizes) && l.sizes.length > 0) ? h('div', { cls: 'card', style: 'background:var(--pr2);border-color:transparent;margin:8px 0;padding:10px' },
         h('div', { style: 'font-weight:700;font-size:12px;color:var(--pr);margin-bottom:6px' }, '📏 القياسات المتوفرة (اختر قياسك):'),
         h('div', { cls: 'chips' }, l.sizes.map(sz => {
           const ch = h('div', {
@@ -4724,7 +4727,7 @@ function detailModal(l) {
           }, sz);
           return ch;
         }))
-      ),
+      ) : null,
       (admin || l.owner === me) && h('div', { cls: 'row wrap', style: 'margin-top:8px;gap:6px' },
         h('button', { cls: 'btn s', on: { click: () => startEditListing(l) } }, '✏️ تعديل الإعلان'),
         h('label', { cls: 'btn s', style: 'cursor:pointer' }, '📷🎥 إضافة / تحديث صور أو فيديو المنتج',
@@ -4732,9 +4735,12 @@ function detailModal(l) {
           type: 'file', accept: 'image/*,video/*', multiple: true, style: 'display:none',
           on: {
             change: async e => {
-              const newMedia = [];
-              await pickMedia(newMedia, e.target.files, () => {});
-              if (!newMedia.length) return;
+              const addedMedia = [];
+              await pickMedia(addedMedia, e.target.files, () => {});
+              if (!addedMedia.length) return;
+              const hasNewVid = addedMedia.some(x => x.v);
+              const baseMedia = (l.media || []).filter(x => !(hasNewVid && x.v));
+              const newMedia = [...baseMedia, ...addedMedia];
               const { id: _lid, ...restL } = l;
               await st.set('listings', l.id, { ...restL, media: newMedia });
               modal = { k: 'det', l: { ...l, media: newMedia } };
@@ -5251,7 +5257,7 @@ function render(keepFocus = 0) {
   if (ch) ch.scrollTop = ch.scrollHeight;
 }
 
-const APP_VER = '27';
+const APP_VER = '28';
 (function checkPwaUpdate() {
   try {
     const prevV = localStorage.getItem('lq_app_ver');
