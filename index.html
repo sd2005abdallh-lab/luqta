@@ -2483,7 +2483,15 @@ async function publish(f) {
 
   if (editId) {
     const existing = D.listings.find(x => x.id === editId);
-    if (existing && (existing.owner === me || admin)) {
+    if (!existing) {
+      editId = null;
+      return toast('تعذّر العثور على الإعلان للتعديل — حدّث الصفحة وحاول مرة ثانية');
+    }
+    if (!(existing.owner === me || admin)) {
+      editId = null;
+      return toast('ما عندك صلاحية تعديل هذا الإعلان — تأكد إنك مسجّل دخول بحسابك');
+    }
+    if (true) {
       const { id: _eid, ...rest } = existing;
       await st.set('listings', editId, {
         ...rest,
@@ -3010,7 +3018,7 @@ function cardNew(l, isWsView = false) {
               let sh = '';
               if (l.shipSource === 'pickup') sh = '🏬 استلام من المحل';
               else if (l.shipSource === 'company') sh = activeDeliveryCos().some(c => c.id === l.shipCompanyId || activeDeliveryCos().length) ? '🚚 عبر شركة توصيل' : '🚚 لم تتم إضافة شركات';
-              else if (l.shipSource === 'custom') sh = l.shipCustomType === 'by_gov' ? '🚚 توصيل حسب المحافظة' : ('🚚 ' + ((+l.shipFlatFee || 0) === 0 ? tr('freeDeliv') : fmt(+l.shipFlatFee, l.cur)));
+              else if (l.shipSource === 'custom') sh = l.shipCustomType === 'by_gov' ? '🚚 توصيل حسب المحافظة' : ((l.shipFlatFee == null || l.shipFlatFee === '') ? '🚚 لكل المحافظات' : ('🚚 ' + (+l.shipFlatFee === 0 ? tr('freeDeliv') : fmt(+l.shipFlatFee, l.cur))));
               else sh = (l.shipFee === 0 ? '🚚 ' + tr('freeDeliv') : (l.shipFee > 0 ? '🚚 ' + fmt(l.shipFee, l.cur) : ((l.delivScope === 'all' || l.isDropship) ? '🚚 لكل المحافظات' : l.delivScope === 'specific' && l.delivCities && l.delivCities.length ? `🚚 ${l.delivCities.length} محافظات` : '')));
               return sh + (l.isDropship && admin && l.sourcePlatform ? ' • 📦 ' + l.sourcePlatform : '');
             })()),
@@ -5677,7 +5685,7 @@ function render(keepFocus = 0) {
   if (ch) ch.scrollTop = ch.scrollHeight;
 }
 
-const APP_VER = '36';
+const APP_VER = '37';
 (function checkPwaUpdate() {
   let _reloading = false;
   const safeReload = (newVer) => {
