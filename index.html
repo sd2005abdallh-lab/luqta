@@ -2756,6 +2756,38 @@ async function shareLink(url, title, text, toastMsg) {
 
 async function uploadImageCloud(dataUrl) {
   if (!dataUrl || !dataUrl.startsWith('data:image/')) return dataUrl;
+  if (SUPABASE_URL && SUPABASE_KEY && SUPABASE_BUCKET) {
+    try {
+      const m = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+      if (m) {
+        const mime = m[1].toLowerCase();
+        const ext = mime.includes('png') ? 'png' : (mime.includes('webp') ? 'webp' : (mime.includes('gif') ? 'gif' : 'jpg'));
+        const bin = atob(m[2]);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const blob = new Blob([bytes], { type: mime });
+        const fname = `img_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const base = SUPABASE_URL.replace(/\/+$/, '');
+        const headers = {
+          apikey: SUPABASE_KEY,
+          'Content-Type': mime,
+          'x-upsert': 'true'
+        };
+        if (SUPABASE_KEY.startsWith('eyJ')) headers.Authorization = 'Bearer ' + SUPABASE_KEY;
+        const res = await fetch(`${base}/storage/v1/object/${encodeURIComponent(SUPABASE_BUCKET)}/${encodeURIComponent(fname)}`, {
+          method: 'POST',
+          headers,
+          body: blob
+        });
+        if (res.ok) {
+          return `${base}/storage/v1/object/public/${encodeURIComponent(SUPABASE_BUCKET)}/${encodeURIComponent(fname)}`;
+        }
+        console.warn('Supabase image upload failed:', res.status, await res.text().catch(() => ''));
+      }
+    } catch (e) {
+      console.warn('Supabase image upload error:', e);
+    }
+  }
   if (IMGBB_KEY) {
     try {
       const b64 = dataUrl.split(',')[1] || '';
@@ -5685,7 +5717,7 @@ function render(keepFocus = 0) {
   if (ch) ch.scrollTop = ch.scrollHeight;
 }
 
-const APP_VER = '37';
+const APP_VER = '38';
 (function checkPwaUpdate() {
   let _reloading = false;
   const safeReload = (newVer) => {
