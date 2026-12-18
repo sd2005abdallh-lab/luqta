@@ -1228,9 +1228,10 @@ const st = {
             if (d) arr.push({ ...d, id: doc.id });
           });
           if (c === 'listings') arr.sort((a, b) => (b.created || 0) - (a.created || 0));
-          // Prevent empty/stale snapshot from wiping fresh server-fetched listings when offline/fromCache
-          if (c === 'listings' && _freshLoaded.listings && snap.metadata && snap.metadata.fromCache && arr.length === 0) return;
-          _freshLoaded[c] = true;
+          const isFromCache = !!(snap.metadata && snap.metadata.fromCache);
+          // Never let ANY stale Firestore persistence cache snapshot (empty OR old docs) overwrite fresh server listings
+          if (c === 'listings' && isFromCache && (_freshLoaded.listings || (D.listings && D.listings.length > arr.length))) return;
+          if (!isFromCache) _freshLoaded[c] = true;
           D[c] = arr;
           if (c === 'accounts' || c === 'profiles' || c === 'listings') ensureFounderMeta();
           LS.p(c, D[c]);
@@ -5273,7 +5274,7 @@ function render(keepFocus = 0) {
   if (ch) ch.scrollTop = ch.scrollHeight;
 }
 
-const APP_VER = '30';
+const APP_VER = '31';
 (function checkPwaUpdate() {
   let _reloading = false;
   const safeReload = (newVer) => {
