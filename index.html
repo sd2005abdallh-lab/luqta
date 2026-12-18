@@ -1174,33 +1174,50 @@ async function notifyUser(title, body) {
   } catch (e) {}
 }
 
+const _freshLoaded = {};
+let _lastFastFetch = 0;
+function mergeListingsFresh(incoming) {
+  if (!Array.isArray(incoming) || !incoming.length) return;
+  const map = new Map();
+  (D.listings || []).forEach(x => { if (x && x.id) map.set(x.id, x); });
+  incoming.forEach(x => { if (x && x.id) map.set(x.id, x); });
+  D.listings = Array.from(map.values()).sort((a, b) => (b.created || 0) - (a.created || 0));
+  ensureFounderMeta();
+  LS.p('listings', D.listings);
+}
+function refreshLatestListings(force = false) {
+  if (!fbDb) return;
+  const ts = Date.now();
+  if (!force && ts - _lastFastFetch < 12000) return;
+  _lastFastFetch = ts;
+  try {
+    fbDb.collection('lq_listings').orderBy('created', 'desc').limit(20).get({ source: 'server' }).then(snap => {
+      if (!snap || snap.empty) return;
+      const fastArr = [];
+      snap.forEach(doc => { const d = doc.data(); if (d) fastArr.push({ ...d, id: doc.id }); });
+      if (!fastArr.length) return;
+      _freshLoaded.listings = true;
+      mergeListingsFresh(fastArr);
+      if (!modal && !(document.activeElement && ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))) render();
+    }).catch(() => {});
+  } catch (e) {}
+}
+
 const st = {
   sub(c) {
     if (_subbedCols.has(c)) return;
     _subbedCols.add(c);
     D[c] = LS.g(c);
     IDB.get(c).then(cached => {
-      if (!_initCols[c] && Array.isArray(cached) && cached.length >= (D[c] || []).length) {
+      if (!_initCols[c] && !_freshLoaded[c] && Array.isArray(cached) && cached.length > (D[c] || []).length) {
         D[c] = cached;
         if (c === 'accounts' || c === 'profiles' || c === 'listings') ensureFounderMeta();
         if (!modal && !(document.activeElement && ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))) render();
       }
     });
     if (fbDb) {
-      if (c === 'listings' && !D[c].length) {
-        try {
-          fbDb.collection('lq_listings').orderBy('created', 'desc').limit(16).get().then(snap => {
-            if (!_initCols.listings && !D.listings.length && snap && !snap.empty) {
-              const fastArr = [];
-              snap.forEach(doc => { const d = doc.data(); if (d) fastArr.push({ ...d, id: doc.id }); });
-              if (fastArr.length) {
-                D.listings = fastArr;
-                ensureFounderMeta();
-                if (!modal && !(document.activeElement && ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))) render();
-              }
-            }
-          }).catch(() => {});
-        } catch (e) {}
+      if (c === 'listings') {
+        refreshLatestListings(true);
       }
       try {
         fbDb.collection('lq_' + c).onSnapshot(snap => {
@@ -1210,6 +1227,10 @@ const st = {
             const d = doc.data();
             if (d) arr.push({ ...d, id: doc.id });
           });
+          if (c === 'listings') arr.sort((a, b) => (b.created || 0) - (a.created || 0));
+          // Prevent empty/stale snapshot from wiping fresh server-fetched listings when offline/fromCache
+          if (c === 'listings' && _freshLoaded.listings && snap.metadata && snap.metadata.fromCache && arr.length === 0) return;
+          _freshLoaded[c] = true;
           D[c] = arr;
           if (c === 'accounts' || c === 'profiles' || c === 'listings') ensureFounderMeta();
           LS.p(c, D[c]);
@@ -5252,8 +5273,37 @@ function render(keepFocus = 0) {
   if (ch) ch.scrollTop = ch.scrollHeight;
 }
 
-const APP_VER = '29';
+const APP_VER = '30';
 (function checkPwaUpdate() {
+  let _reloading = false;
+  const safeReload = (newVer) => {
+    if (_reloading) return;
+    const key = 'lq_reloaded_' + (newVer || APP_VER);
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, '1');
+    } catch (e) {}
+    _reloading = true;
+    toast('🆕 تم تنزيل تحديث جديد للتطبيق — جاري التحديث...');
+    const doReload = () => location.reload();
+    if ('caches' in window) {
+      caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))).finally(() => setTimeout(doReload, 700));
+    } else {
+      setTimeout(doReload, 700);
+    }
+  };
+  let _lastVerCheck = 0;
+  const checkLiveVersion = () => {
+    const nowMs = Date.now();
+    if (nowMs - _lastVerCheck < 15000) return;
+    _lastVerCheck = nowMs;
+    fetch('./sw.js?vcheck=' + nowMs, { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(txt => {
+      const m = txt && txt.match(/luqta-shell-v(\d+)/);
+      if (m && m[1] && m[1] !== APP_VER) {
+        safeReload(m[1]);
+      }
+    }).catch(() => {});
+  };
   try {
     const prevV = localStorage.getItem('lq_app_ver');
     if (prevV && prevV !== APP_VER) {
@@ -5263,6 +5313,7 @@ const APP_VER = '29';
       localStorage.setItem('lq_app_ver', APP_VER);
     }
     if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('controllerchange', () => safeReload('sw'));
       navigator.serviceWorker.register('./sw.js?v=' + APP_VER, { updateViaCache: 'none' }).then(reg => {
         try { reg.update(); } catch (e) {}
         reg.addEventListener('updatefound', () => {
@@ -5270,13 +5321,29 @@ const APP_VER = '29';
           if (!nw) return;
           nw.addEventListener('statechange', () => {
             if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-              toast('🆕 يتوفر تحديث جديد للتطبيق — جاري التحديث...');
-              setTimeout(() => location.reload(), 1200);
+              safeReload('sw');
             }
           });
         });
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            try { reg.update(); } catch (e) {}
+            checkLiveVersion();
+            refreshLatestListings();
+          }
+        });
+        window.addEventListener('pageshow', () => {
+          try { reg.update(); } catch (e) {}
+          checkLiveVersion();
+          refreshLatestListings();
+        });
       }).catch(() => {});
+    } else {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') { checkLiveVersion(); refreshLatestListings(); }
+      });
     }
+    setTimeout(checkLiveVersion, 2500);
   } catch (e) {}
 })();
 handleDeepLink();
