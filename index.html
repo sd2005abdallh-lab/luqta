@@ -5,7 +5,9 @@
 <title>لُقطة – سوق العراق الذكي</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b8a5f">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" type="image/png" href="icon-192.png">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="لُقطة">
 <link rel="manifest" href="manifest.json">
@@ -220,6 +222,7 @@ try {
     fbApp = firebase.apps && firebase.apps.length ? firebase.app() : firebase.initializeApp(FIREBASE_CONFIG);
     fbAuth = firebase.auth();
     fbDb = firebase.firestore();
+    try { fbDb.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) {}
     if (fbDb && fbDb.enablePersistence) {
       fbDb.enablePersistence({ synchronizeTabs: true }).catch(() => {});
     }
@@ -5717,7 +5720,7 @@ function render(keepFocus = 0) {
   if (ch) ch.scrollTop = ch.scrollHeight;
 }
 
-const APP_VER = '38';
+const APP_VER = '39';
 (function checkPwaUpdate() {
   let _reloading = false;
   const safeReload = (newVer) => {
